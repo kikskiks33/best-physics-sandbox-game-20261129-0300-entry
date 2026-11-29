@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Tumble Yard — a physics sandbox</title>
+<style>
+  /* The page is the game: a full-window canvas with the yard's own panels
+     laid over it. No web fonts, no network, nothing but this file. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #e9f4f8; }
+  body { font-family: "Trebuchet MS", "Segoe UI", sans-serif; color: #2e2a26; }
+  #game { position: fixed; inset: 0; display: block; touch-action: none; }
+
+  .panel {
+    position: fixed;
+    background: rgba(255, 251, 240, 0.94);
+    border: 2px solid #d8c9a8;
+    border-radius: 12px;
+    box-shadow: 0 3px 10px rgba(46, 42, 38, 0.18);
+  }
+
+  /* The top bar: the name, the stars, and the yard-wide buttons. One
+     row, nothing wrapping — it used to swell to 128px tall and hide the
+     win banner underneath it. */
+  #topbar {
+    top: 10px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 12px;
+    padding: 7px 12px; z-index: 5;
+    max-width: calc(100vw - 20px);
+  }
+  #topbar h1 { font-size: 19px; letter-spacing: 1px; white-space: nowrap; }
+  #topbar h1 small { font-size: 11px; color: #8a7a5e; letter-spacing: 0; display: block; white-space: nowrap; }
+  #topbar .stats { font-size: 12px; color: #6b5d45; display: flex; gap: 10px; white-space: nowrap; }
+  #topbar .stats b { color: #2e2a26; }
+  .topbtns { display: flex; gap: 6px; }
+  .topbtns button, #toolbar button {
+    font-family: inherit; cursor: pointer;
+    background: #fff8e6; border: 2px solid #d8c9a8; border-radius: 8px;
+    color: #2e2a26; font-size: 12px; padding: 6px 8px; white-space: nowrap;
+  }
+  .topbtns button:hover, #toolbar button:hover { background: #ffe9b0; }
+
+  /* The build toolbar, down the left side. */
+  #toolbar {
+    top: 92px; left: 10px; z-index: 5;
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 10px; width: 132px;
+  }
+  #toolbar h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #8a7a5e; }
+  #toolbar button { text-align: left; padding: 7px 9px; }
+  #toolbar button.active { background: #ffd23e; border-color: #d9a400; font-weight: bold; }
+  #toolbar .key {
+    display: inline-block; min-width: 16px; text-align: center;
+    background: #2e2a26; color: #fff8e6; border-radius: 4px;
+    font-size: 11px; padding: 1px 3px; margin-right: 5px;
+  }
+
+  /* The challenges, top right. */
+  #challenges {
+    top: 92px; right: 10px; z-index: 5;
+    padding: 10px; width: 218px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  #challenges h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #8a7a5e; }
+  .challenge { border: 1px solid #e3d5b3; border-radius: 8px; padding: 7px 9px; background: #fffdf6; }
+  .challenge b { display: block; font-size: 14px; }
+  .challenge span { display: block; font-size: 12px; color: #6b5d45; margin: 2px 0; }
+  .challenge i { font-style: normal; font-size: 12px; color: #b08a1e; }
+  .challenge.done { background: #e7f6df; border-color: #8fbf7a; }
+  .challenge.done b::after { content: " ✓"; color: #4d8a3d; }
+
+  /* The hint line along the bottom. */
+  #hint {
+    bottom: 10px; left: 50%; transform: translateX(-50%);
+    padding: 7px 16px; font-size: 13px; z-index: 5; white-space: nowrap;
+  }
+  #hint b { color: #8a5f2e; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="topbar" class="panel">
+  <h1>TUMBLE YARD<small>a physics sandbox — build it, break it, build it better</small></h1>
+  <div class="stats">
+    <span id="stars"><b>★ 0/3</b></span>
+    <span id="partsCount">0 parts</span>
+    <span id="bestHeight">Tallest: —</span>
+  </div>
+  <div class="topbtns">
+    <button id="cartBtn" title="Park a fresh cart by the gap">🛒 Cart</button>
+    <button id="goBtn" title="Send the cart rolling (or stop it)">▶ Send cart</button>
+    <button id="windBtn" title="A gust from the left (W)">💨 Wind</button>
+    <button id="gravityBtn" title="Swap between normal and moon gravity (G)">🌍 Normal gravity</button>
+    <button id="pauseBtn" title="Freeze the yard (Space)">⏸ Pause</button>
+    <button id="muteBtn" title="Sound on or off (M)">🔊 Sound on</button>
+    <button id="clearBtn" title="Start the yard over (C)">🧹 Clear</button>
+  </div>
+</div>
+
+<div id="toolbar" class="panel"><h2>Build</h2></div>
+
+<div id="challenges" class="panel"><h2>Challenges</h2></div>
+
+<div id="hint" class="panel"><b>Plank</b> — Drag to lay a plank — long ones sag, short ones hold.</div>
+
+<script type="module">
+  import { Game } from './src/main.js';
+  const game = new Game(document.getElementById('game'));
+  // The play-test driver and the screenshot scenes talk to the game here.
+  window.__tumble = game;
+  game.start();
+</script>
+</body>
+</html>
