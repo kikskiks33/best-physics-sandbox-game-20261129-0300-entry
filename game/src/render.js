@@ -52,15 +52,43 @@ export class Renderer {
     const H = this.canvas.height;
     const t = game.world.time;
 
-    // --- sky ---
+    this.drawSky(c, W, H, t);
+
+    this.drawHills(c, W, H);
+
+    this.drawGround(c, W, H, t);
+
+    this.drawPerch(c, game);
+    this.drawStarLayer(c, game, t);
+
+    this.drawParts(c, game);
+    this.drawParticles(c, game);
+
+    this.drawWind(c, game, t);
+    this.drawFans(c, game, t);
+    this.drawGhostLayer(c, game);
+
+    this.drawPopups(c, game, t);
+    this.drawToast(c, game, W, H, t);
+    this.drawSlowmoTag(c, game, W, H);
+
+    this.drawPauseMenu(c, game, W, H);
+    this.drawBanner(c, game, W, H, t);
+  }
+
+  // The sky: a warm gradient, the sun with its halo, and clouds that
+  // drift on sim time so a stepped scene renders the same frame twice.
+  drawSky(c, W, H, t) {
+    const stops = [
+      [0, PALETTE.skyTop],
+      [0.75, PALETTE.skyBottom],
+      [1, '#f6ecd2'],
+    ];
     const sky = c.createLinearGradient(0, 0, 0, H);
-    sky.addColorStop(0, PALETTE.skyTop);
-    sky.addColorStop(0.75, PALETTE.skyBottom);
-    sky.addColorStop(1, '#f6ecd2');
+    for (const [at, color] of stops) sky.addColorStop(at, color);
     c.fillStyle = sky;
     c.fillRect(0, 0, W, H);
 
-    // Sun, top right, with a soft halo.
     const sunX = W - 150;
     const sunY = 90;
     const halo = c.createRadialGradient(sunX, sunY, 10, sunX, sunY, 90);
@@ -73,50 +101,60 @@ export class Renderer {
     c.arc(sunX, sunY, 34, 0, Math.PI * 2);
     c.fill();
 
-    // Clouds drift slowly to the right and wrap around.
     c.fillStyle = PALETTE.cloud;
     for (const cl of this.clouds) {
       const cx = ((cl.x + t * cl.v) % (W + 260)) - 130;
       this.cloud(c, cx, cl.y, 52 * cl.s);
     }
+  }
 
-    // --- hills, two layers for a bit of depth ---
-    c.fillStyle = PALETTE.hillFar;
+  // One rolling ridge: a filled shape whose top edge is a run of
+  // quadratic curves through the control points given, then straight
+  // down to the bottom of the canvas. The two hill layers are just two
+  // ridges with different points and colours, so a bit of depth comes
+  // from data rather than from two hand-written paths.
+  ridge(c, W, H, points, color) {
+    const gy = TUNE.groundY;
+    c.fillStyle = color;
     c.beginPath();
-    c.moveTo(0, TUNE.groundY);
-    c.quadraticCurveTo(220, TUNE.groundY - 150, 520, TUNE.groundY);
-    c.quadraticCurveTo(820, TUNE.groundY - 110, 1120, TUNE.groundY);
-    c.quadraticCurveTo(1220, TUNE.groundY - 60, W, TUNE.groundY);
+    c.moveTo(0, gy);
+    for (const [cx, cy, x, y] of points) c.quadraticCurveTo(cx, cy, x, y);
     c.lineTo(W, H);
     c.lineTo(0, H);
     c.closePath();
     c.fill();
-    c.fillStyle = PALETTE.hillNear;
-    c.beginPath();
-    c.moveTo(0, TUNE.groundY);
-    c.quadraticCurveTo(300, TUNE.groundY - 70, 640, TUNE.groundY);
-    c.quadraticCurveTo(980, TUNE.groundY - 90, W, TUNE.groundY);
-    c.lineTo(W, H);
-    c.lineTo(0, H);
-    c.closePath();
-    c.fill();
+  }
 
-    // --- ground, with the gap left open ---
+  drawHills(c, W, H) {
+    const gy = TUNE.groundY;
+    this.ridge(c, W, H, [
+      [220, gy - 150, 520, gy],
+      [820, gy - 110, 1120, gy],
+      [1220, gy - 60, W, gy],
+    ], PALETTE.hillFar);
+    this.ridge(c, W, H, [
+      [300, gy - 70, 640, gy],
+      [980, gy - 90, W, gy],
+    ], PALETTE.hillNear);
+  }
+
+  // The ground with the gap left open, the dark pit under it, grass on
+  // top, and tufts that sway on sim time. The tufts skip the gap so
+  // none of them floats over the hole.
+  drawGround(c, W, H, t) {
     const gy = TUNE.groundY;
     c.fillStyle = PALETTE.dirt;
     c.fillRect(0, gy, TUNE.gap.from, H - gy);
     c.fillRect(TUNE.gap.to, gy, W - TUNE.gap.to, H - gy);
-    // The pit under the gap, dark so it reads as a hole.
     c.fillStyle = '#4a3826';
     c.fillRect(TUNE.gap.from, gy, TUNE.gap.to - TUNE.gap.from, H - gy);
-    // Grass on top.
     c.fillStyle = PALETTE.grass;
     c.fillRect(0, gy, TUNE.gap.from, 10);
     c.fillRect(TUNE.gap.to, gy, W - TUNE.gap.to, 10);
     c.fillStyle = PALETTE.grassLight;
     c.fillRect(0, gy, TUNE.gap.from, 4);
     c.fillRect(TUNE.gap.to, gy, W - TUNE.gap.to, 4);
-    // Grass tufts, seeded so they sit still.
+
     c.strokeStyle = PALETTE.grassLight;
     c.lineWidth = 2;
     for (let x = 30; x < W; x += 47) {
@@ -129,21 +167,26 @@ export class Renderer {
       c.lineTo(x + 8 + sway, gy - 7);
       c.stroke();
     }
-    // Little warning chevrons at the gap edges.
     this.gapSign(c, TUNE.gap.from - 14, gy - 26);
     this.gapSign(c, TUNE.gap.to + 14, gy - 26);
+  }
 
-    // --- the perch the targets sit on ---
+  // The perch the targets sit on: a plank on two legs down to the ground.
+  drawPerch(c, game) {
     const perch = game.world.perch;
+    const gy = TUNE.groundY;
     c.fillStyle = PALETTE.woodDark;
     c.fillRect(perch.x - perch.w / 2, perch.y, perch.w, perch.h);
     c.fillStyle = PALETTE.wood;
     c.fillRect(perch.x - perch.w / 2, perch.y, perch.w, 4);
     c.fillStyle = PALETTE.woodDark;
-    c.fillRect(perch.x - perch.w / 2 + 8, perch.y + perch.h, 6, TUNE.groundY - perch.y - perch.h);
-    c.fillRect(perch.x + perch.w / 2 - 14, perch.y + perch.h, 6, TUNE.groundY - perch.y - perch.h);
+    const legH = gy - perch.y - perch.h;
+    c.fillRect(perch.x - perch.w / 2 + 8, perch.y + perch.h, 6, legH);
+    c.fillRect(perch.x + perch.w / 2 - 14, perch.y + perch.h, 6, legH);
+  }
 
-    // --- the star, bobbing gently ---
+  // The star, bobbing gently, gold once it has been reached.
+  drawStarLayer(c, game, t) {
     const star = TUNE.star;
     const bob = Math.sin(t * 1.5) * 6;
     const won = game.challenges.won.star;
@@ -154,14 +197,20 @@ export class Renderer {
       c.textAlign = 'center';
       c.fillText('REACH ME!', star.x, star.y + bob + 52);
     }
+  }
 
-    // --- parts (the cart's own wheels are hidden: the cart draws them) ---
+  // The parts themselves. A cart's wheels are hidden from this list —
+  // the cart draws them itself — so nothing is drawn twice.
+  drawParts(c, game) {
     for (const part of game.parts) {
       if (part.hidden) continue;
       this.drawPart(c, game, part);
     }
+  }
 
-    // --- particles: dust, splinters, confetti ---
+  // Dust, splinters, confetti: dots with a velocity and a lifetime,
+  // fading out as they die. Rects spin; dots just drift.
+  drawParticles(c, game) {
     for (const pt of game.particles) {
       c.globalAlpha = Math.max(0, pt.life / pt.maxLife);
       c.fillStyle = pt.color;
@@ -178,45 +227,56 @@ export class Renderer {
       }
     }
     c.globalAlpha = 1;
+  }
 
-    // --- wind gust: streaks racing sideways while the air moves ---
-    // Only while a gust is actually blowing; a still yard has no streaks.
-    if (Math.abs(game.world.wind) > 60) {
-      const w = game.world.wind;
-      const dir = Math.sign(w);
-      c.strokeStyle = `rgba(255,255,255,${Math.min(0.5, Math.abs(w) / 1800)})`;
-      c.lineWidth = 2;
-      for (let i = 0; i < 14; i++) {
-        const y = 40 + ((i * 97 + 53) % 720);
-        const x = ((i * 173 + t * w * 0.12) % 1400 + 1400) % 1400 - 60;
-        const len = 40 + (i % 4) * 14;
-        c.beginPath();
-        c.moveTo(x, y);
-        c.lineTo(x + dir * len, y + (i % 3) * 2);
-        c.stroke();
-      }
+  // A gust in the air reads as streaks racing sideways. Only while the
+  // wind is actually blowing — a still yard has no streaks at all.
+  drawWind(c, game, t) {
+    const w = game.world.wind;
+    if (Math.abs(w) <= 60) return;
+    const dir = Math.sign(w);
+    const drift = t * w * 0.12;
+    c.strokeStyle = `rgba(255,255,255,${Math.min(0.5, Math.abs(w) / 1800)})`;
+    c.lineWidth = 2;
+    for (let i = 0; i < 14; i++) {
+      const y = 40 + ((i * 97 + 53) % 720);
+      const x = ((i * 173 + drift) % 1400 + 1400) % 1400 - 60;
+      const len = 40 + (i % 4) * 14;
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(x + dir * len, y + (i % 3) * 2);
+      c.stroke();
     }
+  }
 
-    // --- fan wind: faint streaks so the push is visible ---
+  // A fan's push is faint streaks along the direction it blows, so the
+  // player can see the wind before anything moves.
+  drawFans(c, game, t) {
     for (const fan of game.fans) {
       if (!fan.on) continue;
       c.strokeStyle = 'rgba(255,255,255,0.5)';
       c.lineWidth = 2;
+      const base = fan.points[0];
       for (let i = 0; i < 4; i++) {
         const d = 40 + i * 55 + ((t * 160 + i * 40) % 55);
-        const px = fan.points[0].x + fan.aimX * d;
-        const py = fan.points[0].y + fan.aimY * d - i * 6;
+        const px = base.x + fan.aimX * d;
+        const py = base.y + fan.aimY * d - i * 6;
         c.beginPath();
         c.moveTo(px, py);
         c.lineTo(px + fan.aimX * 26, py + fan.aimY * 26);
         c.stroke();
       }
     }
+  }
 
-    // --- ghost preview of the part being placed ---
+  // The ghost preview of the part the mouse is about to place.
+  drawGhostLayer(c, game) {
     if (game.ghost) this.drawGhost(c, game.ghost);
+  }
 
-    // --- floating score popups: "+150 — Contract 2 done!" rising and fading ---
+  // Floating score popups: "+150 — Contract 2 done!" rising and fading
+  // on sim time, so a stepped screenshot catches them mid-rise.
+  drawPopups(c, game, t) {
     for (const p of game.popups) {
       const age = t - p.born;
       const rise = age * 34;
@@ -230,82 +290,86 @@ export class Renderer {
       c.fillText(p.text, p.x, p.y - rise);
     }
     c.globalAlpha = 1;
+  }
 
-    // --- feat toast: one line at the bottom, for a few seconds ---
-    if (game.toast && t < game.toast.until) {
-      c.globalAlpha = Math.min(1, (game.toast.until - t) / 0.5);
-      c.font = 'bold 17px sans-serif';
-      c.textAlign = 'center';
-      const tw = c.measureText(game.toast.text).width + 36;
-      c.fillStyle = 'rgba(46,42,38,0.85)';
-      c.beginPath();
-      c.roundRect((W - tw) / 2, H - 104, tw, 36, 10);
-      c.fill();
-      c.fillStyle = '#ffd23e';
-      c.fillText(game.toast.text, W / 2, H - 80);
-      c.globalAlpha = 1;
-    }
+  // The feat toast: one line at the bottom for a few seconds.
+  drawToast(c, game, W, H, t) {
+    if (!game.toast || t >= game.toast.until) return;
+    c.globalAlpha = Math.min(1, (game.toast.until - t) / 0.5);
+    c.font = 'bold 17px sans-serif';
+    c.textAlign = 'center';
+    const tw = c.measureText(game.toast.text).width + 36;
+    c.fillStyle = 'rgba(46,42,38,0.85)';
+    c.beginPath();
+    c.roundRect((W - tw) / 2, H - 104, tw, 36, 10);
+    c.fill();
+    c.fillStyle = '#ffd23e';
+    c.fillText(game.toast.text, W / 2, H - 80);
+    c.globalAlpha = 1;
+  }
 
-    // --- slow-mo tag, so a screenshot can show the yard at quarter speed ---
-    if (game.slowmo) {
-      c.font = 'bold 16px sans-serif';
-      c.textAlign = 'center';
-      c.fillStyle = 'rgba(46,42,38,0.8)';
-      c.fillText('🐢 SLOW-MO ×0.25', W / 2, 78);
-    }
+  // The slow-mo tag, so a screenshot can show the yard at quarter speed.
+  drawSlowmoTag(c, game, W, H) {
+    if (!game.slowmo) return;
+    c.font = 'bold 16px sans-serif';
+    c.textAlign = 'center';
+    c.fillStyle = 'rgba(46,42,38,0.8)';
+    c.fillText('🐢 SLOW-MO ×0.25', W / 2, 78);
+  }
 
-    // --- pause menu: the yard frozen, with the feat list to chase ---
-    // Only when the player paused with the button or Space: the
-    // screenshot driver freezes with g.paused directly, and its pictures
-    // must show the yard, not this menu.
-    if (game.showPauseMenu) {
-      c.fillStyle = 'rgba(46,42,38,0.55)';
-      c.fillRect(0, 0, W, H);
-      const pw = 420;
-      const ph = 58 + FEATS.length * 30;
-      const px = (W - pw) / 2;
-      const py = (H - ph) / 2;
-      c.fillStyle = 'rgba(255,251,240,0.97)';
-      c.beginPath();
-      c.roundRect(px, py, pw, ph, 14);
-      c.fill();
-      c.fillStyle = '#2e2a26';
-      c.font = 'bold 22px sans-serif';
-      c.textAlign = 'center';
-      c.fillText('Paused — feats to chase', W / 2, py + 36);
-      c.font = '15px sans-serif';
-      c.textAlign = 'left';
-      FEATS.forEach((f, i) => {
-        const done = game.feats.has(f.id);
-        c.fillStyle = done ? '#4d8a3d' : '#8a7a5e';
-        c.fillText(`${done ? '✓' : '○'}  ${f.label}`, px + 26, py + 66 + i * 30);
-      });
-    }
+  // The pause menu: the yard frozen, with the feat list to chase. Only
+  // when the player paused with the button or Space — the screenshot
+  // driver freezes with g.paused directly, and its pictures must show
+  // the yard, not this menu.
+  drawPauseMenu(c, game, W, H) {
+    if (!game.showPauseMenu) return;
+    c.fillStyle = 'rgba(46,42,38,0.55)';
+    c.fillRect(0, 0, W, H);
+    const pw = 420;
+    const ph = 58 + FEATS.length * 30;
+    const px = (W - pw) / 2;
+    const py = (H - ph) / 2;
+    c.fillStyle = 'rgba(255,251,240,0.97)';
+    c.beginPath();
+    c.roundRect(px, py, pw, ph, 14);
+    c.fill();
+    c.fillStyle = '#2e2a26';
+    c.font = 'bold 22px sans-serif';
+    c.textAlign = 'center';
+    c.fillText('Paused — feats to chase', W / 2, py + 36);
+    c.font = '15px sans-serif';
+    c.textAlign = 'left';
+    FEATS.forEach((f, i) => {
+      const done = game.feats.has(f.id);
+      c.fillStyle = done ? '#4d8a3d' : '#8a7a5e';
+      c.fillText(`${done ? '✓' : '○'}  ${f.label}`, px + 26, py + 66 + i * 30);
+    });
+  }
 
-    // --- the win banner ---
+  // The win banner: a contract title and subtitle, fading out.
+  drawBanner(c, game, W, H, t) {
     const banner = game.challenges.banner;
-    if (banner && t < banner.until) {
-      const fade = Math.min(1, (banner.until - t) / 0.6);
-      c.globalAlpha = fade;
-      c.fillStyle = 'rgba(46,42,38,0.82)';
-      // Wide enough for the longest contract title at 30px bold:
-      // "Contract 2 complete! +150" runs about 470px.
-      const bw = 520;
-      const bh = 92;
-      const bx = (W - bw) / 2;
-      const by = 110;
-      c.beginPath();
-      c.roundRect(bx, by, bw, bh, 16);
-      c.fill();
-      c.fillStyle = '#ffd23e';
-      c.font = 'bold 30px sans-serif';
-      c.textAlign = 'center';
-      c.fillText(banner.title, W / 2, by + 42);
-      c.fillStyle = '#fff8e6';
-      c.font = '16px sans-serif';
-      c.fillText(banner.sub, W / 2, by + 70);
-      c.globalAlpha = 1;
-    }
+    if (!banner || t >= banner.until) return;
+    const fade = Math.min(1, (banner.until - t) / 0.6);
+    c.globalAlpha = fade;
+    c.fillStyle = 'rgba(46,42,38,0.82)';
+    // Wide enough for the longest contract title at 30px bold:
+    // "Contract 2 complete! +150" runs about 470px.
+    const bw = 520;
+    const bh = 92;
+    const bx = (W - bw) / 2;
+    const by = 110;
+    c.beginPath();
+    c.roundRect(bx, by, bw, bh, 16);
+    c.fill();
+    c.fillStyle = '#ffd23e';
+    c.font = 'bold 30px sans-serif';
+    c.textAlign = 'center';
+    c.fillText(banner.title, W / 2, by + 42);
+    c.fillStyle = '#fff8e6';
+    c.font = '16px sans-serif';
+    c.fillText(banner.sub, W / 2, by + 70);
+    c.globalAlpha = 1;
   }
 
   cloud(c, x, y, s) {

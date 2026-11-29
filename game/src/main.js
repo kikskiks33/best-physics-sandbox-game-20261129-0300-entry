@@ -165,67 +165,11 @@ export class Game {
   // One fixed physics step, plus everything that runs once a step: fans
   // blowing, bombs ticking, the cart puttering, the challenges checking.
   step(dt) {
-    // Fans push whatever is in front of them.
-    for (const fan of this.fans) {
-      if (!fan.on) continue;
-      const base = fan.points[0];
-      for (const p of this.world.points) {
-        if (p.pinned || p === base) continue;
-        const dx = p.x - base.x;
-        const dy = p.y - base.y;
-        const along = dx * fan.aimX + dy * fan.aimY;
-        const side = Math.abs(dx * fan.aimY - dy * fan.aimX);
-        if (along > 0 && along < TUNE.fan.reach && side < TUNE.fan.reach * TUNE.fan.cone) {
-          const f = (1 - along / TUNE.fan.reach) * TUNE.fan.push * dt * dt;
-          p.x += fan.aimX * f;
-          p.y += fan.aimY * f;
-        }
-      }
-      fan.spin += dt;
-    }
+    this.blowFans(dt);
 
-    // The cart putters right, gently, but only once the player sends it:
-    // it sits parked with its handbrake on until then, so it never rolls
-    // itself into the gap while the player is still building. The motor
-    // works the verlet way — shove every cart point's previous position
-    // backwards and the whole cart gains forward speed, up to the top
-    // speed. Pushing only the wheel hubs never worked: the sleeping
-    // stack-damping on the rim points touching the floor ate it, and the
-    // cart crawled at a few pixels a second.
-    if (this.cart && this.cartGo) {
-      const c = this.cartCenter();
-      // The motor only drives while the cart is down near the ground:
-      // it rides at about groundY-74 on the ground and groundY-94 on a
-      // plank, and under moon gravity it bounces a good way above that,
-      // so groundY-140 leaves room for the bounce and only cuts the
-      // motor while it is properly airborne.
-      if (c && c.y > TUNE.groundY - 140) {
-        const hub = this.cart.wheels[0].points[0];
-        const speed = (hub.x - hub.ox) / TUNE.step;
-        if (speed < TUNE.cart.topSpeed) {
-          for (const p of this.cart.points) {
-            p.ox -= TUNE.cart.accel * TUNE.step * TUNE.step;
-          }
-        }
-      }
-    }
+    this.driveCart();
 
-    // Bombs tick down, then go off.
-    for (const bomb of [...this.bombs]) {
-      bomb.fuseLeft -= dt;
-      if (bomb.fuseLeft <= 0) {
-        const p = bomb.points[0];
-        this.world.explode(p.x, p.y, TUNE.bomb.blastRadius, TUNE.bomb.blastPush);
-        this.burst(p.x, p.y, 40, '#ff9a3d', 260);
-        this.burst(p.x, p.y, 24, '#5a5a5a', 140);
-        this.burst(p.x, p.y, 12, '#ffd23e', 320);
-        sfx.boom();
-        this.removePart(bomb);
-        this.bombs = this.bombs.filter((b) => b !== bomb);
-        this.challenges.bombsUsed++;
-        this.earnFeat('big-bang');
-      }
-    }
+    this.tickBombs(dt);
 
     // The global wind gust fades back to still air.
     if (Math.abs(this.world.wind) > 1) {
@@ -243,6 +187,74 @@ export class Game {
     // checked every step, the hat-trick the moment the third contract lands.
     if (this.challenges.bestHeight >= 300) this.earnFeat('high-rise');
     if (this.challenges.stars === 3) this.earnFeat('hat-trick');
+  }
+
+  // Fans push whatever is in front of them, inside a cone along the
+  // direction they aim. The push falls off with distance, and it is
+  // applied the verlet way — straight onto the point's position — so it
+  // plays nicely with the solver instead of fighting it.
+  blowFans(dt) {
+    for (const fan of this.fans) {
+      if (!fan.on) continue;
+      const base = fan.points[0];
+      const reach = TUNE.fan.reach;
+      const cone = reach * TUNE.fan.cone;
+      for (const p of this.world.points) {
+        if (p.pinned || p === base) continue;
+        const dx = p.x - base.x;
+        const dy = p.y - base.y;
+        const along = dx * fan.aimX + dy * fan.aimY;
+        const side = Math.abs(dx * fan.aimY - dy * fan.aimX);
+        if (along <= 0 || along >= reach || side >= cone) continue;
+        const f = (1 - along / reach) * TUNE.fan.push * dt * dt;
+        p.x += fan.aimX * f;
+        p.y += fan.aimY * f;
+      }
+      fan.spin += dt;
+    }
+  }
+
+  // The cart putters right, gently, but only once the player sends it:
+  // it sits parked with its handbrake on until then, so it never rolls
+  // itself into the gap while the player is still building. The motor
+  // works the verlet way — shove every cart point's previous position
+  // backwards and the whole cart gains forward speed, up to the top
+  // speed. Pushing only the wheel hubs never worked: the sleeping
+  // stack-damping on the rim points touching the floor ate it, and the
+  // cart crawled at a few pixels a second.
+  driveCart() {
+    if (!this.cart || !this.cartGo) return;
+    const c = this.cartCenter();
+    // The motor only drives while the cart is down near the ground:
+    // it rides at about groundY-74 on the ground and groundY-94 on a
+    // plank, and under moon gravity it bounces a good way above that,
+    // so groundY-140 leaves room for the bounce and only cuts the
+    // motor while it is properly airborne.
+    if (!c || c.y <= TUNE.groundY - 140) return;
+    const hub = this.cart.wheels[0].points[0];
+    const speed = (hub.x - hub.ox) / TUNE.step;
+    if (speed >= TUNE.cart.topSpeed) return;
+    const shove = TUNE.cart.accel * TUNE.step * TUNE.step;
+    for (const p of this.cart.points) p.ox -= shove;
+  }
+
+  // Bombs tick down, then go off: a blast in the world, a burst of
+  // particles, a boom, and the bomb itself is gone.
+  tickBombs(dt) {
+    for (const bomb of [...this.bombs]) {
+      bomb.fuseLeft -= dt;
+      if (bomb.fuseLeft > 0) continue;
+      const p = bomb.points[0];
+      this.world.explode(p.x, p.y, TUNE.bomb.blastRadius, TUNE.bomb.blastPush);
+      this.burst(p.x, p.y, 40, '#ff9a3d', 260);
+      this.burst(p.x, p.y, 24, '#5a5a5a', 140);
+      this.burst(p.x, p.y, 12, '#ffd23e', 320);
+      sfx.boom();
+      this.removePart(bomb);
+      this.bombs = this.bombs.filter((b) => b !== bomb);
+      this.challenges.bombsUsed++;
+      this.earnFeat('big-bang');
+    }
   }
 
   // A floating score popup where something was won: "+150 — Contract 2
