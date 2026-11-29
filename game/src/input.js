@@ -21,17 +21,24 @@ export class Input {
     cv.addEventListener('pointerdown', (e) => this.press(e));
     cv.addEventListener('pointermove', (e) => this.move(e));
     cv.addEventListener('pointerup', (e) => this.release(e));
-    cv.addEventListener('pointerleave', () => {
-      this.mouse.down = false;
-      this.dragFrom = null;
-      this.heldPoint = null;
-      this.game.ghost = null;
-    });
+    cv.addEventListener('pointerleave', () => this.leave());
     window.addEventListener('keydown', (e) => this.key(e));
     // Slow-mo is a hold: S down slows the yard, S up lets it go again.
-    window.addEventListener('keyup', (e) => {
-      if (e.key.toLowerCase() === 's') this.game.setSlowmo(false);
-    });
+    window.addEventListener('keyup', (e) => this.keyUp(e));
+  }
+
+  // The pointer left the canvas: drop whatever drag was in progress
+  // and hide the ghost, so nothing hangs half-placed.
+  leave() {
+    this.mouse.down = false;
+    this.dragFrom = null;
+    this.heldPoint = null;
+    this.game.ghost = null;
+  }
+
+  // Releasing S lets the yard run at full speed again.
+  keyUp(e) {
+    if (e.key.toLowerCase() === 's') this.game.setSlowmo(false);
   }
 
   pos(e) {
@@ -46,30 +53,44 @@ export class Input {
     this.dragFrom = p;
     // First touch wakes the sound up (browsers insist on a gesture).
     game.unlockSound();
+    if (this.tryCartClick(p)) return;
     const tool = game.tool;
+    if (tool === 'grab') { this.startGrab(p); return; }
+    if (tool === 'erase') { this.eraseAt(p); return; }
+    this.dropNow(p);
+  }
 
-    // Clicking the cart sends it on its way (or stops it). Everything
-    // else the player clicks is a part to build with, grab, or erase.
-    if (tool !== 'erase' && tool !== 'grab') {
-      const clicked = game.partAt(p.x, p.y);
-      if (clicked && clicked.kind === 'cart') {
-        game.toggleCart();
-        return;
-      }
+  // Clicking the cart sends it on its way (or stops it). Everything
+  // else the player clicks is a part to build with, grab, or erase —
+  // so the cart check runs first, and only for the build tools.
+  tryCartClick(p) {
+    const game = this.game;
+    if (game.tool === 'erase' || game.tool === 'grab') return false;
+    const clicked = game.partAt(p.x, p.y);
+    if (clicked && clicked.kind === 'cart') {
+      game.toggleCart();
+      return true;
     }
+    return false;
+  }
 
-    if (tool === 'grab') {
-      this.heldPoint = game.nearestPoint(p.x, p.y, 60);
-      if (this.heldPoint) this.heldPoint.pinned = true;
-      return;
-    }
-    if (tool === 'erase') {
-      const part = game.partAt(p.x, p.y);
-      if (part) game.erasePart(part);
-      return;
-    }
-    // Placement tools that drop on click do it right away; the drag ones
-    // wait for the release so the player can aim.
+  // Grab takes the nearest point and pins it to the cursor while held.
+  startGrab(p) {
+    this.heldPoint = this.game.nearestPoint(p.x, p.y, 60);
+    if (this.heldPoint) this.heldPoint.pinned = true;
+  }
+
+  // Erase deletes whatever part sits under the click.
+  eraseAt(p) {
+    const part = this.game.partAt(p.x, p.y);
+    if (part) this.game.erasePart(part);
+  }
+
+  // Placement tools that drop on click do it right away; the drag ones
+  // wait for the release so the player can aim.
+  dropNow(p) {
+    const game = this.game;
+    const tool = game.tool;
     if (tool === 'ball') game.placeBall(p.x, p.y);
     else if (tool === 'wheel') game.placeWheel(p.x, p.y);
     else if (tool === 'crate') game.placeCrate(p.x, p.y);
@@ -80,7 +101,6 @@ export class Input {
     const game = this.game;
     const p = this.pos(e);
     this.mouse = { ...p, down: this.mouse.down };
-    const tool = game.tool;
 
     if (this.heldPoint) {
       // Drag the held point with the mouse, gently: pin it to the cursor
@@ -89,8 +109,14 @@ export class Input {
       this.heldPoint.y = p.y;
       return;
     }
+    this.updateGhost(p);
+  }
 
-    // The ghost preview follows the mouse for the drag tools.
+  // The ghost preview follows the mouse: a line for the drag tools, a
+  // ring for the drop tools, nothing for grab and erase.
+  updateGhost(p) {
+    const game = this.game;
+    const tool = game.tool;
     if (this.dragFrom && ['plank', 'rope', 'spring', 'fan'].includes(tool)) {
       const s = this.dragFrom;
       if (tool === 'fan') {
@@ -118,6 +144,14 @@ export class Input {
     const s = this.dragFrom;
     this.dragFrom = null;
     game.ghost = null;
+    this.finishDrag(s, p);
+  }
+
+  // A drag that ends places the part it was aiming: planks, ropes and
+  // springs need a real length to count, a fan needs a real direction
+  // (a tap with no direction blows gently up and to the right).
+  finishDrag(s, p) {
+    const game = this.game;
     const tool = game.tool;
     const dist = Math.hypot(p.x - s.x, p.y - s.y);
     if (tool === 'plank' && dist > 20) game.placePlank(s.x, s.y, p.x, p.y);
@@ -141,11 +175,12 @@ export class Input {
       game.setTool(game.tools[idx].id);
       return;
     }
-    if (k === ' ') { game.togglePause(); e.preventDefault(); }
-    else if (k === 'c') game.clearYard();
-    else if (k === 'g') game.toggleGravity();
-    else if (k === 'w') game.gust();
-    else if (k === 'm') game.toggleMute();
-    else if (k === 's') game.setSlowmo(true);
+    // Space pauses (and must not scroll the page); S holds slow-mo.
+    if (k === ' ') { game.togglePause(); e.preventDefault(); return; }
+    if (k === 's') { game.setSlowmo(true); return; }
+    // The rest are one-key actions, looked up by the key pressed.
+    const actions = { c: 'clearYard', g: 'toggleGravity', w: 'gust', m: 'toggleMute' };
+    const fn = actions[k];
+    if (fn) game[fn]();
   }
 }
