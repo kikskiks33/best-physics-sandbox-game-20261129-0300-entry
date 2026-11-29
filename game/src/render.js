@@ -413,36 +413,57 @@ export class Renderer {
     c.stroke();
   }
 
+  // Trace a polygon through the points and close it. Planks, crates
+  // and the cart's chassis are all quads, so one helper draws all of
+  // them instead of each kind re-tracing its own outline.
+  tracePoly(c, pts) {
+    c.beginPath();
+    c.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
+    c.closePath();
+  }
+
+  // Fill the current path, and stroke it too when a stroke colour is
+  // given. Most parts are a fill plus a darker outline, so this is the
+  // one call they all share.
+  paint(c, fill, stroke, width) {
+    c.fillStyle = fill;
+    c.fill();
+    if (stroke) {
+      c.strokeStyle = stroke;
+      c.lineWidth = width ?? 2;
+      c.stroke();
+    }
+  }
+
+  // A disc path at (x, y) with radius r, ready to fill or stroke.
+  // Balls, wheels, bombs and knots are all discs underneath.
+  disc(c, x, y, r) {
+    c.beginPath();
+    c.arc(x, y, r, 0, Math.PI * 2);
+  }
+
   // One part, drawn by kind. Sticks are the structure; the points are
   // only shown where a part needs a visible joint (balls, wheels, rope ends).
   drawPart(c, game, part) {
     const live = part.sticks.filter((s) => !s.dead);
     switch (part.kind) {
       case 'plank': {
-        // The plank is a filled quad between its first and last point rows.
-        const top = part.points.slice(0, Math.ceil(part.points.length / 2));
-        const bot = part.points.slice(Math.ceil(part.points.length / 2));
+        // A plank is a filled quad between its two point rows.
+        const half = Math.ceil(part.points.length / 2);
+        const top = part.points.slice(0, half);
+        const bot = part.points.slice(half);
         if (top.length < 2 || bot.length < 2) break;
-        // Trace the quad once, fill it twice: wood first, then the stress
-        // tint over the top — yellow when the beam is working hard, red
-        // when it is about to give. The tint is the warning, not paint:
-        // an unloaded plank keeps its plain wood.
-        const tracePlank = () => {
-          c.beginPath();
-          c.moveTo(top[0].x, top[0].y);
-          for (const p of top) c.lineTo(p.x, p.y);
-          for (let i = bot.length - 1; i >= 0; i--) c.lineTo(bot[i].x, bot[i].y);
-          c.closePath();
-        };
-        tracePlank();
-        c.fillStyle = PALETTE.wood;
-        c.fill();
-        c.strokeStyle = PALETTE.woodDark;
-        c.lineWidth = 2;
-        c.stroke();
+        // The quad, traced once and filled twice: wood first, then the
+        // stress tint over the top — yellow when the beam is working
+        // hard, red when it is about to give. The tint is the warning,
+        // not paint: an unloaded plank keeps its plain wood.
+        const quad = top.concat(bot.slice().reverse());
+        this.tracePoly(c, quad);
+        this.paint(c, PALETTE.wood, PALETTE.woodDark, 2);
         const tint = stressTint(partStrain(part));
         if (tint) {
-          tracePlank();
+          this.tracePoly(c, quad);
           c.fillStyle = tint;
           c.fill();
         }
@@ -450,27 +471,21 @@ export class Renderer {
         c.strokeStyle = 'rgba(138, 95, 46, 0.6)';
         c.lineWidth = 1.5;
         c.beginPath();
-        for (let i = 0; i < top.length; i++) {
-          const mx = (top[i].x + bot[i].x) / 2;
-          const my = (top[i].y + bot[i].y) / 2;
+        top.forEach((p, i) => {
+          const mx = (p.x + bot[i].x) / 2;
+          const my = (p.y + bot[i].y) / 2;
           if (i === 0) c.moveTo(mx, my);
           else c.lineTo(mx, my);
-        }
+        });
         c.stroke();
         break;
       }
       case 'crate':
       case 'target': {
         const pts = part.points.slice(0, 4);
-        c.beginPath();
-        c.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < 4; i++) c.lineTo(pts[i].x, pts[i].y);
-        c.closePath();
-        c.fillStyle = part.kind === 'target' ? PALETTE.target : '#c99a5b';
-        c.fill();
-        c.strokeStyle = part.kind === 'target' ? '#a34d1c' : PALETTE.woodDark;
-        c.lineWidth = 2;
-        c.stroke();
+        const isTarget = part.kind === 'target';
+        this.tracePoly(c, pts);
+        this.paint(c, isTarget ? PALETTE.target : '#c99a5b', isTarget ? '#a34d1c' : PALETTE.woodDark, 2);
         // Cross planks, like a real crate.
         c.strokeStyle = 'rgba(90, 60, 25, 0.55)';
         c.lineWidth = 2;
@@ -480,7 +495,7 @@ export class Renderer {
         c.moveTo(pts[1].x, pts[1].y);
         c.lineTo(pts[3].x, pts[3].y);
         c.stroke();
-        if (part.kind === 'target') {
+        if (isTarget) {
           c.fillStyle = '#fff';
           c.font = 'bold 22px sans-serif';
           c.textAlign = 'center';
@@ -492,47 +507,40 @@ export class Renderer {
       }
       case 'ball': {
         const p = part.points[0];
-        const grad = c.createRadialGradient(
-          p.x - 5, p.y - 6, 2, p.x, p.y, part.radius);
+        const grad = c.createRadialGradient(p.x - 5, p.y - 6, 2, p.x, p.y, part.radius);
         grad.addColorStop(0, '#ff8f6b');
         grad.addColorStop(1, '#d94f2b');
         c.fillStyle = grad;
-        c.beginPath();
-        c.arc(p.x, p.y, part.radius, 0, Math.PI * 2);
+        this.disc(c, p.x, p.y, part.radius);
         c.fill();
         c.strokeStyle = '#a83a1e';
         c.lineWidth = 2;
         c.stroke();
         // A shine dot, so it reads as a ball and not a flat circle.
         c.fillStyle = 'rgba(255,255,255,0.7)';
-        c.beginPath();
-        c.arc(p.x - 5, p.y - 6, 3.5, 0, Math.PI * 2);
+        this.disc(c, p.x - 5, p.y - 6, 3.5);
         c.fill();
         break;
       }
       case 'wheel': {
         const hub = part.points[0];
         c.fillStyle = PALETTE.rubber;
-        c.beginPath();
-        c.arc(hub.x, hub.y, part.radius, 0, Math.PI * 2);
+        this.disc(c, hub.x, hub.y, part.radius);
         c.fill();
         c.fillStyle = PALETTE.metal;
-        c.beginPath();
-        c.arc(hub.x, hub.y, part.radius * 0.55, 0, Math.PI * 2);
+        this.disc(c, hub.x, hub.y, part.radius * 0.55);
         c.fill();
+        // Spokes, from the hub out to the rim points.
         c.strokeStyle = PALETTE.metalDark;
         c.lineWidth = 2;
-        // Spokes, from the hub to the rim points.
-        for (let i = 1; i < part.points.length; i++) {
-          const r = part.points[i];
+        for (const rim of part.points.slice(1)) {
           c.beginPath();
           c.moveTo(hub.x, hub.y);
-          c.lineTo(r.x, r.y);
+          c.lineTo(rim.x, rim.y);
           c.stroke();
         }
         c.fillStyle = PALETTE.metalDark;
-        c.beginPath();
-        c.arc(hub.x, hub.y, 5, 0, Math.PI * 2);
+        this.disc(c, hub.x, hub.y, 5);
         c.fill();
         break;
       }
@@ -540,21 +548,22 @@ export class Renderer {
         // A rope under load goes yellow, then red, the same as a plank:
         // a rope about to snap should say so before it does.
         const strain = partStrain(part);
-        c.strokeStyle = strain >= TUNE.stressRed ? '#d9381e'
-          : strain >= TUNE.stressYellow ? '#e0a800' : PALETTE.rope;
-        c.lineWidth = strain >= TUNE.stressRed ? 4 : 3;
+        const hot = strain >= TUNE.stressRed;
+        const warm = strain >= TUNE.stressYellow;
+        c.strokeStyle = hot ? '#d9381e' : warm ? '#e0a800' : PALETTE.rope;
+        c.lineWidth = hot ? 4 : 3;
         c.lineCap = 'round';
         c.beginPath();
-        c.moveTo(part.points[0].x, part.points[0].y);
-        for (let i = 1; i < part.points.length; i++) {
-          c.lineTo(part.points[i].x, part.points[i].y);
-        }
+        part.points.forEach((p, i) => {
+          if (i === 0) c.moveTo(p.x, p.y);
+          else c.lineTo(p.x, p.y);
+        });
         c.stroke();
         // Knots at the ends.
         c.fillStyle = '#b89a5e';
-        for (const end of [part.points[0], part.points[part.points.length - 1]]) {
-          c.beginPath();
-          c.arc(end.x, end.y, 4.5, 0, Math.PI * 2);
+        const ends = [part.points[0], part.points[part.points.length - 1]];
+        for (const end of ends) {
+          this.disc(c, end.x, end.y, 4.5);
           c.fill();
         }
         break;
@@ -575,28 +584,26 @@ export class Renderer {
         c.beginPath();
         c.moveTo(a.x, a.y);
         for (let i = 1; i < coils; i++) {
-          const t = i / coils;
+          const f = i / coils;
           const off = (i % 2 === 0 ? 1 : -1) * 9;
-          c.lineTo(a.x + dx * t + nx * off, a.y + dy * t + ny * off);
+          c.lineTo(a.x + dx * f + nx * off, a.y + dy * f + ny * off);
         }
         c.lineTo(b.x, b.y);
         c.stroke();
         c.fillStyle = PALETTE.metalDark;
         for (const p of [a, b]) {
-          c.beginPath();
-          c.arc(p.x, p.y, 5, 0, Math.PI * 2);
+          this.disc(c, p.x, p.y, 5);
           c.fill();
         }
         break;
       }
       case 'bomb': {
         const p = part.points[0];
-        // Flashes faster as the fuse runs down.
+        // Flashes as the fuse runs down: red on the even beats.
         const urgent = part.fuseLeft < 0.5;
         const flash = urgent && Math.floor(game.world.time * 12) % 2 === 0;
         c.fillStyle = flash ? '#e23b3b' : PALETTE.bomb;
-        c.beginPath();
-        c.arc(p.x, p.y, 14, 0, Math.PI * 2);
+        this.disc(c, p.x, p.y, 14);
         c.fill();
         c.strokeStyle = '#000';
         c.lineWidth = 2;
@@ -610,16 +617,14 @@ export class Renderer {
         c.quadraticCurveTo(p.x + 6, p.y - 24, p.x + 2 + spark, p.y - 26);
         c.stroke();
         c.fillStyle = '#ffd23e';
-        c.beginPath();
-        c.arc(p.x + 2 + spark, p.y - 26, 3, 0, Math.PI * 2);
+        this.disc(c, p.x + 2 + spark, p.y - 26, 3);
         c.fill();
         break;
       }
       case 'fan': {
         const p = part.points[0];
         c.fillStyle = PALETTE.metalDark;
-        c.beginPath();
-        c.arc(p.x, p.y, 13, 0, Math.PI * 2);
+        this.disc(c, p.x, p.y, 13);
         c.fill();
         // Three blades, spinning on sim time.
         const spin = game.world.time * 9;
@@ -635,8 +640,7 @@ export class Renderer {
           c.restore();
         }
         c.fillStyle = PALETTE.metal;
-        c.beginPath();
-        c.arc(p.x, p.y, 5, 0, Math.PI * 2);
+        this.disc(c, p.x, p.y, 5);
         c.fill();
         // A little arrow showing where it blows.
         c.strokeStyle = 'rgba(46,42,38,0.6)';
@@ -650,22 +654,14 @@ export class Renderer {
       case 'cart': {
         // The cart is a chassis plank plus two wheels; draw the wheels
         // first so the body sits on top of them.
-        for (const wheel of part.wheels) {
-          this.drawPart(c, game, wheel);
-        }
+        for (const wheel of part.wheels) this.drawPart(c, game, wheel);
         const ch = part.chassis;
-        const top = ch.points.slice(0, Math.ceil(ch.points.length / 2));
-        const bot = ch.points.slice(Math.ceil(ch.points.length / 2));
-        c.beginPath();
-        c.moveTo(top[0].x, top[0].y);
-        for (const p of top) c.lineTo(p.x, p.y);
-        for (let i = bot.length - 1; i >= 0; i--) c.lineTo(bot[i].x, bot[i].y);
-        c.closePath();
-        c.fillStyle = PALETTE.cart;
-        c.fill();
-        c.strokeStyle = '#2f5d8f';
-        c.lineWidth = 2;
-        c.stroke();
+        const half = Math.ceil(ch.points.length / 2);
+        const top = ch.points.slice(0, half);
+        const bot = ch.points.slice(half);
+        const quad = top.concat(bot.slice().reverse());
+        this.tracePoly(c, quad);
+        this.paint(c, PALETTE.cart, '#2f5d8f', 2);
         // A tiny flag, so you can spot your cart in a crowd.
         const mid = top[Math.floor(top.length / 2)];
         c.strokeStyle = '#2e2a26';
@@ -698,64 +694,81 @@ export class Renderer {
   }
 
   // The ghost: a see-through outline of the part the mouse is about to
-  // place, so the player can aim before they commit.
+  // place, so the player can aim before they commit. Each kind draws
+  // its own outline; this method just picks one.
   drawGhost(c, ghost) {
     c.save();
     c.globalAlpha = 0.45;
-    if (ghost.kind === 'plank') {
-      // Dashed, so it reads as "where the next plank goes" and not as a
-      // plank that is already there. Two passes — a dark outline first,
-      // then the wood — so it stands out against sky and pit alike.
-      c.lineCap = 'round';
-      c.setLineDash([14, 10]);
-      c.globalAlpha = 0.55;
-      c.strokeStyle = PALETTE.woodDark;
-      c.lineWidth = TUNE.plank.thick + 5;
-      c.beginPath();
-      c.moveTo(ghost.x1, ghost.y1);
-      c.lineTo(ghost.x2, ghost.y2);
-      c.stroke();
-      c.globalAlpha = 0.85;
-      c.strokeStyle = PALETTE.wood;
-      c.lineWidth = TUNE.plank.thick;
-      c.beginPath();
-      c.moveTo(ghost.x1, ghost.y1);
-      c.lineTo(ghost.x2, ghost.y2);
-      c.stroke();
-      c.setLineDash([]);
-    } else if (ghost.kind === 'rope' || ghost.kind === 'spring') {
-      c.strokeStyle = ghost.kind === 'rope' ? PALETTE.rope : PALETTE.spring;
-      c.lineWidth = 3;
-      c.setLineDash([6, 5]);
-      c.beginPath();
-      c.moveTo(ghost.x1, ghost.y1);
-      c.lineTo(ghost.x2, ghost.y2);
-      c.stroke();
-      c.setLineDash([]);
-    } else if (ghost.kind === 'ball' || ghost.kind === 'wheel' || ghost.kind === 'crate') {
-      const r = ghost.kind === 'ball' ? TUNE.ball.radius
-        : ghost.kind === 'wheel' ? TUNE.wheel.radius : TUNE.crate.size / 2;
-      c.strokeStyle = '#2e2a26';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.arc(ghost.x, ghost.y, r, 0, Math.PI * 2);
-      c.stroke();
-    } else if (ghost.kind === 'bomb') {
-      c.fillStyle = PALETTE.bomb;
-      c.beginPath();
-      c.arc(ghost.x, ghost.y, 14, 0, Math.PI * 2);
-      c.fill();
-    } else if (ghost.kind === 'fan') {
-      c.strokeStyle = PALETTE.metalDark;
-      c.lineWidth = 2;
-      c.beginPath();
-      c.arc(ghost.x, ghost.y, 13, 0, Math.PI * 2);
-      c.stroke();
-      c.beginPath();
-      c.moveTo(ghost.x, ghost.y);
-      c.lineTo(ghost.x + ghost.ax * 30, ghost.y + ghost.ay * 30);
-      c.stroke();
-    }
+    if (ghost.kind === 'plank') this.ghostPlank(c, ghost);
+    else if (ghost.kind === 'rope' || ghost.kind === 'spring') this.ghostLine(c, ghost);
+    else if (ghost.kind === 'ball' || ghost.kind === 'wheel' || ghost.kind === 'crate') this.ghostDisc(c, ghost);
+    else if (ghost.kind === 'bomb') this.ghostBomb(c, ghost);
+    else if (ghost.kind === 'fan') this.ghostFan(c, ghost);
     c.restore();
+  }
+
+  // A plank ghost is dashed, so it reads as "where the next plank goes"
+  // and not as a plank that is already there. Two passes — a dark
+  // outline first, then the wood — so it stands out against sky and pit
+  // alike.
+  ghostPlank(c, ghost) {
+    c.lineCap = 'round';
+    c.setLineDash([14, 10]);
+    c.globalAlpha = 0.55;
+    c.strokeStyle = PALETTE.woodDark;
+    c.lineWidth = TUNE.plank.thick + 5;
+    c.beginPath();
+    c.moveTo(ghost.x1, ghost.y1);
+    c.lineTo(ghost.x2, ghost.y2);
+    c.stroke();
+    c.globalAlpha = 0.85;
+    c.strokeStyle = PALETTE.wood;
+    c.lineWidth = TUNE.plank.thick;
+    c.beginPath();
+    c.moveTo(ghost.x1, ghost.y1);
+    c.lineTo(ghost.x2, ghost.y2);
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  // A rope or spring ghost is a dashed line in the part's own colour.
+  ghostLine(c, ghost) {
+    c.strokeStyle = ghost.kind === 'rope' ? PALETTE.rope : PALETTE.spring;
+    c.lineWidth = 3;
+    c.setLineDash([6, 5]);
+    c.beginPath();
+    c.moveTo(ghost.x1, ghost.y1);
+    c.lineTo(ghost.x2, ghost.y2);
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  // A ball, wheel or crate ghost is a ring the size of the part.
+  ghostDisc(c, ghost) {
+    const r = ghost.kind === 'ball' ? TUNE.ball.radius
+      : ghost.kind === 'wheel' ? TUNE.wheel.radius : TUNE.crate.size / 2;
+    c.strokeStyle = '#2e2a26';
+    c.lineWidth = 2;
+    this.disc(c, ghost.x, ghost.y, r);
+    c.stroke();
+  }
+
+  // A bomb ghost is a filled disc, the size of the bomb.
+  ghostBomb(c, ghost) {
+    c.fillStyle = PALETTE.bomb;
+    this.disc(c, ghost.x, ghost.y, 14);
+    c.fill();
+  }
+
+  // A fan ghost is a ring plus an arrow for the direction it will blow.
+  ghostFan(c, ghost) {
+    c.strokeStyle = PALETTE.metalDark;
+    c.lineWidth = 2;
+    this.disc(c, ghost.x, ghost.y, 13);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(ghost.x, ghost.y);
+    c.lineTo(ghost.x + ghost.ax * 30, ghost.y + ghost.ay * 30);
+    c.stroke();
   }
 }

@@ -74,37 +74,8 @@ export class Game {
   // shot scenes for screenshots. Unknown names fall back to the yard.
   loadScene(name) {
     this.sceneName = scenes[name] ? name : 'yard';
-    this.world.clear();
-    this.parts = [];
-    this.targets = [];
-    this.fans = [];
-    this.bombs = [];
-    this.cart = null;
-    this.particles = [];
-    this.popups = [];
-    this.toast = null;
-    // A fresh yard starts with no feats earned and slow-mo off: the feats
-    // belong to the yard you played them in, and a staged screenshot
-    // scene turns slow-mo on for itself when it wants it.
-    this.feats = new Set();
-    if (this.slowmo) this.setSlowmo(false);
-    this.ghost = null;
-    this.ghostPlank = null;
-    this.challenges = new Challenges(this);
-    // A fresh yard starts calm and parked: the wind from a gust and a
-    // rolling cart do not carry over, or the new yard's targets get blown
-    // off their perch before the player has touched anything. Same for
-    // gravity: moon mode belongs to the yard you were playing, not the
-    // next one — and a staged screenshot scene starts on normal gravity
-    // unless it asks for the moon itself.
-    this.world.wind = 0;
-    this.moon = false;
-    this.world.gravity = TUNE.gravity;
-    const grav = document.getElementById('gravityBtn');
-    if (grav) grav.textContent = '🌍 Gravity: NORMAL';
-    this.cartGo = false;
-    const go = document.getElementById('goBtn');
-    if (go) go.textContent = '▶ Send cart';
+    this.clearYardState();
+    this.parkYard();
     scenes[this.sceneName](this);
     // Building a scene places planks and ropes through the same methods
     // a player's clicks call, so the scene itself "earns" feats and pops
@@ -116,6 +87,44 @@ export class Game {
     // The build shot keeps its next plank as a ghost, so the screenshot
     // shows a player mid-placement.
     if (this.ghostPlank) this.ghost = { kind: 'plank', ...this.ghostPlank };
+  }
+
+  // Empty the yard back to nothing: no parts, no targets, no fans, no
+  // bombs, no cart, no particles, no popups, no toast, no feats, no
+  // slow-mo, no ghost. A fresh yard starts with nothing earned and
+  // nothing placed; the feats belong to the yard you played them in.
+  clearYardState() {
+    this.world.clear();
+    this.parts = [];
+    this.targets = [];
+    this.fans = [];
+    this.bombs = [];
+    this.cart = null;
+    this.particles = [];
+    this.popups = [];
+    this.toast = null;
+    this.feats = new Set();
+    if (this.slowmo) this.setSlowmo(false);
+    this.ghost = null;
+    this.ghostPlank = null;
+    this.challenges = new Challenges(this);
+  }
+
+  // Park the yard: calm air, normal gravity, cart parked. The wind from
+  // a gust and a rolling cart do not carry over, or the new yard's
+  // targets get blown off their perch before the player has touched
+  // anything. Same for gravity: moon mode belongs to the yard you were
+  // playing, not the next one — and a staged screenshot scene starts on
+  // normal gravity unless it asks for the moon itself.
+  parkYard() {
+    this.world.wind = 0;
+    this.moon = false;
+    this.world.gravity = TUNE.gravity;
+    const grav = document.getElementById('gravityBtn');
+    if (grav) grav.textContent = '🌍 Gravity: NORMAL';
+    this.cartGo = false;
+    const go = document.getElementById('goBtn');
+    if (go) go.textContent = '▶ Send cart';
   }
 
   start() {
@@ -134,28 +143,32 @@ export class Game {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.lastFrame = performance.now();
-    const loop = (now) => {
-      const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
-      this.lastFrame = now;
-      if (!this.paused) {
-        // Slow-mo only stretches real time: the sim still steps in fixed
-        // 1/60s chunks, just fewer of them per frame, so a slow-mo run
-        // and a full-speed run end in exactly the same place.
-        this.leftover += dt * this.timeScale;
-        let n = 0;
-        while (this.leftover >= TUNE.step && n < TUNE.maxStepsPerFrame) {
-          this.step(TUNE.step);
-          this.leftover -= TUNE.step;
-          n++;
-        }
-        // A slow frame that still owes more than three steps just drops
-        // the rest: the sim would rather lose a little time than spiral.
-        if (n === TUNE.maxStepsPerFrame) this.leftover = 0;
+    requestAnimationFrame((now) => this.tick(now));
+  }
+
+  // One frame: step the sim forward by the real time since the last
+  // frame (capped, so a tab that slept doesn't jump), draw the yard,
+  // and ask for the next frame. Slow-mo only stretches real time: the
+  // sim still steps in fixed 1/60s chunks, just fewer of them per
+  // frame, so a slow-mo run and a full-speed run end in exactly the
+  // same place.
+  tick(now) {
+    const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    if (!this.paused) {
+      this.leftover += dt * this.timeScale;
+      let n = 0;
+      while (this.leftover >= TUNE.step && n < TUNE.maxStepsPerFrame) {
+        this.step(TUNE.step);
+        this.leftover -= TUNE.step;
+        n++;
       }
-      this.renderer.draw(this);
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
+      // A slow frame that still owes more than three steps just drops
+      // the rest: the sim would rather lose a little time than spiral.
+      if (n === TUNE.maxStepsPerFrame) this.leftover = 0;
+    }
+    this.renderer.draw(this);
+    requestAnimationFrame((t) => this.tick(t));
   }
 
   resize() {
