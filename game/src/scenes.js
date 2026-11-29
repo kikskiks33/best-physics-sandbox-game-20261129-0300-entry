@@ -45,8 +45,10 @@ export const scenes = {
     game.placePlank(360, TUNE.groundY - 66, 480, TUNE.groundY - 66);
     game.placeBall(420, TUNE.groundY - 110);
     // A rope swing hanging from nothing in particular, because swings.
-    game.placeRope(640, 300, 640, 430);
-    game.placeBall(640, 460);
+    // It hangs low on purpose: its top end sits below the 350px skyline
+    // line, so an untouched yard wins no challenge by itself.
+    game.placeRope(640, 380, 640, 500);
+    game.placeBall(640, 530);
     // The cart, parked just left of the gap, ready for the bridge challenge.
     game.placeCart(760, TUNE.groundY - 22);
     // Targets on their perch, and a couple of spare balls nearby.
@@ -71,8 +73,8 @@ export const scenes = {
     game.placePlank(380, TUNE.groundY - 66, 500, TUNE.groundY - 80);
     game.placeBall(440, TUNE.groundY - 130);
     game.placeWheel(540, TUNE.groundY - 22);
-    game.placeRope(700, 280, 700, 420);
-    game.placeBall(700, 450);
+    game.placeRope(700, 380, 700, 500);
+    game.placeBall(700, 530);
     game.placeCart(770, TUNE.groundY - 22);
     perchTargets(game);
     game.placeFan(120, TUNE.groundY - 10, 1, -0.35);
@@ -83,23 +85,55 @@ export const scenes = {
     game.placePlank(560, TUNE.groundY - 95, 640, TUNE.groundY - 95);
   },
 
-  // Collapse shot: a tall, slightly leaning tower with a bomb at its foot
-  // about to go off. The driver steps the sim until it is mid-topple.
-  collapse(game) {
-    // Seven crates high, each one nudged a little further right: it wants
-    // to fall over, it just needs an excuse.
-    for (let i = 0; i < 7; i++) {
-      game.placeCrate(560 + i * 4, TUNE.groundY - TUNE.crate.size * (i + 0.5));
+  // Gale shot: two short leaning towers in a level-4 gale, the wind
+  // doing what a bomb used to do. The driver steps the sim until they
+  // are mid-topple — crates sliding, the towers visibly straining.
+  // The gale meter reads 4/5 and the streaks race across the sky.
+  // Four crates a tower, on purpose: five would win Five high, and a
+  // win in this shot would put a banner over the collapse. No targets
+  // either — the wind would shove them off the perch and win Knock
+  // them down before the photo is taken.
+  gale(game) {
+    // Four crates high, each one nudged a little further right: it wants
+    // to fall over, and this time the wind is the excuse. The towers sit
+    // left of centre on purpose: the gale shoves everything ~350px right
+    // by the time the photo is taken, and a tower that starts under the
+    // challenge panel ends up hidden behind it.
+    for (let i = 0; i < 4; i++) {
+      game.placeCrate(410 + i * 4, TUNE.groundY - TUNE.crate.size * (i + 0.5));
     }
-    game.placePlank(500, TUNE.groundY - 7 * TUNE.crate.size - 20,
-      640, TUNE.groundY - 7 * TUNE.crate.size - 34);
-    game.placeBall(570, TUNE.groundY - 7 * TUNE.crate.size - 70);
-    // A plank bridge off to the right, already sagging.
-    game.placePlank(760, TUNE.groundY - 120, 900, TUNE.groundY - 100);
-    game.placeCrate(830, TUNE.groundY - 150);
-    const bomb = game.placeBomb(520, TUNE.groundY - 14);
-    bomb.fuseLeft = 0.45; // about to blow when the screenshot is taken
-    game.placeWheel(980, TUNE.groundY - 22);
+    game.placePlank(350, TUNE.groundY - 4 * TUNE.crate.size - 20,
+      490, TUNE.groundY - 4 * TUNE.crate.size - 34);
+    // A second, shorter tower to the right, already leaning into it.
+    for (let i = 0; i < 4; i++) {
+      game.placeCrate(710 + i * 5, TUNE.groundY - TUNE.crate.size * (i + 0.5));
+    }
+    game.placeWheel(880, TUNE.groundY - 22);
+    game.placeBall(620, TUNE.groundY - 16);
+    // Straight into a level-4 gale, blowing right, so the first frame
+    // already strains and the driver catches the topple, not the wait.
+    game.setGale(4);
+  },
+
+  // Challenge-list shot: the yard at its calmest, so the eye goes to
+  // the panel — all twelve challenges numbered, two already won. The
+  // eight-crate tower earns Five high and Halfway to the sky as it
+  // settles, so the checkmarks in the picture are real wins, not paint.
+  list(game) {
+    // Eight crates straight up: 352px tall, which clears the 350px line
+    // for the skyline star and the five-in-a-column line for the fiver.
+    crateTower(game, 300, TUNE.groundY, 8);
+    game.placeBall(300, TUNE.groundY - 8 * TUNE.crate.size - 30);
+    // A rope swing, a fan, and the cart waiting by the gap — the yard
+    // still looks lived in, not emptied for the photo. The rope hangs
+    // low, like the yard's: its top sits below the skyline line, so the
+    // two checkmarks in the picture come from the tower, not the dressing.
+    game.placeRope(640, 380, 640, 500);
+    game.placeBall(640, 530);
+    game.placeCart(760, TUNE.groundY - 22);
+    game.placeFan(120, TUNE.groundY - 10, 1, -0.25);
+    game.placeCrate(460, TUNE.groundY - 22);
+    game.placeWheel(520, TUNE.groundY - 22);
     perchTargets(game);
   },
 

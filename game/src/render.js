@@ -98,12 +98,13 @@ export class Renderer {
     c.fillStyle = PALETTE.grassLight;
     c.fillRect(0, gy, TUNE.gap.from, 4);
     c.fillRect(TUNE.gap.to, gy, W - TUNE.gap.to, 4);
-    // Grass tufts, seeded so they sit still.
+    // Grass tufts, seeded so they sit still — until the wind gets up,
+    // when they lean with it. The sway is sim time, so it repeats.
     c.strokeStyle = PALETTE.grassLight;
     c.lineWidth = 2;
     for (let x = 30; x < W; x += 47) {
       if (x > TUNE.gap.from - 20 && x < TUNE.gap.to + 20) continue;
-      const sway = Math.sin(t * 1.2 + x) * 2;
+      const sway = Math.sin(t * 1.2 + x) * 2 + game.world.wind * 0.004;
       c.beginPath();
       c.moveTo(x, gy);
       c.lineTo(x - 3 + sway, gy - 9);
@@ -174,6 +175,35 @@ export class Renderer {
         c.moveTo(px, py);
         c.lineTo(px + fan.aimX * 26, py + fan.aimY * 26);
         c.stroke();
+      }
+    }
+
+    // --- the gale: when the wind is up, the whole yard shows it —
+    // streaks racing across the sky, and a warning under the top bar
+    // once it reaches level 3. The streaks are seeded by index, so a
+    // stepped scene draws the same streaks every time.
+    const wind = game.world.wind;
+    if (Math.abs(wind) > 100) {
+      const dir = wind > 0 ? 1 : -1;
+      const strength = Math.min(0.5, 0.15 + Math.abs(wind) / 4000);
+      c.strokeStyle = `rgba(255,255,255,${strength})`;
+      c.lineWidth = 2;
+      for (let i = 0; i < 12; i++) {
+        const y = 70 + ((i * 97) % 560);
+        const span = W + 240;
+        const x = (((i * 173 + t * wind * 0.35) % span) + span) % span - 120;
+        const len = 30 + Math.abs(wind) / 40;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + dir * len, y - dir * 4);
+        c.stroke();
+      }
+      if (game.gale.level >= 3) {
+        c.fillStyle = 'rgba(179,38,30,0.85)';
+        c.font = 'bold 15px sans-serif';
+        c.textAlign = 'center';
+        c.fillText(`💨 GALE LEVEL ${game.gale.level} — hold on to your tower!`,
+          W / 2, 78);
       }
     }
 

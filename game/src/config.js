@@ -61,6 +61,22 @@ export const TUNE = {
   // challenges
   star: { x: 640, y: 235, r: 30 },
   knockTargets: 3,
+  // The gale: the longer you tinker without winning anything, the harder
+  // the wind blows. One level every galeStepSeconds, up to galeMaxLevel;
+  // each new level fires a gust from the other side, stronger than the
+  // last. Winning any challenge calms it back to still air.
+  galeStepSeconds: 20,
+  galeMaxLevel: 5,
+  galeBasePush: 300,
+  galePerLevel: 250,
+  // Skyline counts a build "tall" at 350px above the ground; a wheel
+  // counts as a long roll at 300px from where it was dropped; a crossing
+  // counts as fast under 60 seconds, and featherweight on 3 planks or
+  // fewer. All four are meant to be reachable, not heroic.
+  skylineHeight: 350,
+  rollerDistance: 300,
+  quickSeconds: 60,
+  lightPlanks: 3,
 
   // juice
   maxParticles: 420,
@@ -111,24 +127,83 @@ export const TOOLS = [
   { id: 'erase', key: '0', label: 'Erase', hint: 'Click a part to remove it. No refunds.' },
 ];
 
-// The three things to aim for. Each one has its own win check.
+// The twelve things to aim for. Each one has its own win check in
+// challenges.js; the panel lists them numbered, in this order, and the
+// top bar counts the stars out of twelve. The first three are the
+// originals — reach the star, bridge the gap, knock them down — and the
+// rest reuse the same tools with a constraint each: a height, a timer,
+// a plank budget, a long span, a tall stack, a bomb count, a long roll.
 export const CHALLENGES = [
   {
     id: 'star',
     title: 'Reach the star',
-    text: 'Build something tall enough to touch the star.',
+    text: 'Touch the star.',
     reward: 'Tall builder',
   },
   {
     id: 'bridge',
     title: 'Bridge the gap',
-    text: 'Get the little cart across the hole in the ground.',
+    text: 'Cart across the hole.',
     reward: 'Bridge crew',
   },
   {
     id: 'knock',
     title: 'Knock them down',
-    text: 'Topple all three orange targets off their perch.',
+    text: 'Topple all 3 targets.',
     reward: 'Demolition',
+  },
+  {
+    id: 'skyline',
+    title: 'Halfway to the sky',
+    text: 'Build 350px tall.',
+    reward: 'High-rise',
+  },
+  {
+    id: 'moonstar',
+    title: 'Moonshot',
+    text: 'Star in moon gravity.',
+    reward: 'Moonwalker',
+  },
+  {
+    id: 'clean',
+    title: 'Clean crossing',
+    text: 'Cross, no bombs used.',
+    reward: 'Careful',
+  },
+  {
+    id: 'quick',
+    title: 'Fast hands',
+    text: 'Cross in under 60s.',
+    reward: 'Speedy',
+  },
+  {
+    id: 'light',
+    title: 'Featherweight',
+    text: 'Cross on ≤3 planks.',
+    reward: 'Minimalist',
+  },
+  {
+    id: 'longspan',
+    title: 'One long span',
+    text: 'One plank over the gap.',
+    reward: 'Long beam',
+  },
+  {
+    id: 'fiver',
+    title: 'Five high',
+    text: 'Five crates, one column.',
+    reward: 'Stacker',
+  },
+  {
+    id: 'bombs3',
+    title: 'Demolition derby',
+    text: 'Set off three bombs.',
+    reward: 'Boom crew',
+  },
+  {
+    id: 'roller',
+    title: 'Long roll',
+    text: 'Roll a wheel 300px.',
+    reward: 'Roller',
   },
 ];

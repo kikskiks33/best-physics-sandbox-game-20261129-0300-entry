@@ -43,6 +43,13 @@ export class Game {
     this.sceneName = 'yard';
     this.leftover = 0; // sim time waiting to be stepped, in seconds
     this.lastFrame = 0;
+    // The gale: how hard the wind is blowing, and how long since the
+    // last win. It climbs one level every galeStepSeconds of tinkering
+    // with nothing won, and a win calms it back to still air.
+    // galeLocked is staging only: the gale scene locks its wind so a
+    // challenge won mid-shot cannot calm the very storm the shot is of.
+    this.gale = { level: 0, sinceWin: 0, dir: 1 };
+    this.galeLocked = false;
 
     // A snapped stick puffs splinters and cracks; a hard landing thuds.
     this.world.onBreak = (stick) => {
@@ -79,6 +86,8 @@ export class Game {
     // rolling cart do not carry over, or the new yard's targets get blown
     // off their perch before the player has touched anything.
     this.world.wind = 0;
+    this.gale = { level: 0, sinceWin: 0, dir: 1 };
+    this.galeLocked = false;
     this.cartGo = false;
     const go = document.getElementById('goBtn');
     if (go) go.textContent = '▶ Send cart';
@@ -193,6 +202,20 @@ export class Game {
       this.world.wind *= 0.985;
     }
 
+    // The gale: the longer you tinker with nothing won, the harder it
+    // blows. One level per galeStepSeconds, each new level a gust from
+    // the other side, stronger than the last. It runs on sim time, so a
+    // stepped scene sees the same gale every time.
+    this.gale.sinceWin += dt;
+    const level = Math.min(TUNE.galeMaxLevel,
+      Math.floor(this.gale.sinceWin / TUNE.galeStepSeconds));
+    if (level > this.gale.level) {
+      this.gale.level = level;
+      this.gale.dir = -this.gale.dir;
+      this.world.wind = this.gale.dir * (TUNE.galeBasePush + TUNE.galePerLevel * level);
+      this.burst(60, 300, 20, 'rgba(255,255,255,0.9)', 200);
+    }
+
     this.world.step(dt);
     this.updateParticles(dt);
     this.challenges.check();
@@ -209,7 +232,14 @@ export class Game {
 
   placePlank(x1, y1, x2, y2) { return this.addPart(makePlank(this.world, x1, y1, x2, y2)); }
   placeBall(x, y) { return this.addPart(makeBall(this.world, x, y)); }
-  placeWheel(x, y) { return this.addPart(makeWheel(this.world, x, y)); }
+  placeWheel(x, y) {
+    // Remember where it was dropped: the long-roll challenge measures
+    // from here. The cart's own wheels never come through this door,
+    // so they carry no home and the challenge skips them.
+    const part = this.addPart(makeWheel(this.world, x, y));
+    part.homeX = x;
+    return part;
+  }
   placeCrate(x, y) { return this.addPart(makeCrate(this.world, x, y)); }
   placeRope(x1, y1, x2, y2) { return this.addPart(makeRope(this.world, x1, y1, x2, y2)); }
   placeSpring(x1, y1, x2, y2) {
@@ -398,6 +428,28 @@ export class Game {
     this.burst(60, 300, 20, 'rgba(255,255,255,0.9)', 200);
   }
 
+  // A win buys calm air: the gale drops back to level 0, the wind dies,
+  // and the clock starts over. Called from Challenges.win. A locked gale
+  // (the staged gale scene) does not calm — the storm is the shot.
+  calmGale() {
+    if (this.galeLocked) return;
+    this.gale.level = 0;
+    this.gale.sinceWin = 0;
+    this.world.wind = 0;
+  }
+
+  // Put the yard straight into a gale of the given level — the staged
+  // gale scene uses this so the screenshot catches a tower mid-topple
+  // in a real wind, not a still yard pretending. It locks the gale, so a
+  // challenge won while the scene runs cannot calm it mid-shot.
+  setGale(level) {
+    this.gale.level = level;
+    this.gale.sinceWin = level * TUNE.galeStepSeconds;
+    this.gale.dir = 1;
+    this.galeLocked = true;
+    this.world.wind = TUNE.galeBasePush + TUNE.galePerLevel * level;
+  }
+
   // Send the cart on its way, or stop it where it is. The button in the
   // top bar and a click on the cart itself both do this.
   toggleCart() {
@@ -438,13 +490,15 @@ export class Game {
 
   buildChallengePanel() {
     const panel = document.getElementById('challenges');
-    for (const c of CHALLENGES) {
+    // Numbered, one row each: the number is the point — twelve goals,
+    // not three, and the list is the first thing the eye counts.
+    CHALLENGES.forEach((c, i) => {
       const div = document.createElement('div');
       div.className = 'challenge';
       div.id = `challenge-${c.id}`;
-      div.innerHTML = `<b>${c.title}</b><span>${c.text}</span><i>${c.reward} ★</i>`;
+      div.innerHTML = `<b>${i + 1}. ${c.title}</b><span>${c.text} · ★ ${c.reward}</span>`;
       panel.appendChild(div);
-    }
+    });
     this.refreshChallenges();
   }
 
@@ -464,7 +518,12 @@ export class Game {
       if (el) el.classList.toggle('done', !!this.challenges.won[c.id]);
     }
     const stars = document.getElementById('stars');
-    if (stars) stars.textContent = `★ ${this.challenges.stars}/3`;
+    if (stars) stars.textContent = `★ ${this.challenges.stars}/${CHALLENGES.length}`;
+    const gale = document.getElementById('gale');
+    if (gale) {
+      gale.textContent = `💨 Gale ${this.gale.level}/${TUNE.galeMaxLevel}`;
+      gale.classList.toggle('storm', this.gale.level >= 3);
+    }
     const parts = document.getElementById('partsCount');
     if (parts) parts.textContent = `${this.challenges.partsPlaced} parts`;
     const height = document.getElementById('bestHeight');

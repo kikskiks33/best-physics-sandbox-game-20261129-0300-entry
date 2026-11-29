@@ -34,6 +34,7 @@
   #topbar h1 small { font-size: 11px; color: #8a7a5e; letter-spacing: 0; display: block; white-space: nowrap; }
   #topbar .stats { font-size: 12px; color: #6b5d45; display: flex; gap: 10px; white-space: nowrap; }
   #topbar .stats b { color: #2e2a26; }
+  #gale.storm { color: #b3261e; font-weight: bold; }
   .topbtns { display: flex; gap: 6px; }
   .topbtns button, #toolbar button {
     font-family: inherit; cursor: pointer;
@@ -57,17 +58,18 @@
     font-size: 11px; padding: 1px 3px; margin-right: 5px;
   }
 
-  /* The challenges, top right. */
+  /* The challenges, top right. Twelve of them now, so the rows stay
+     tight — one line of rule text each, number first — or the panel
+     runs off the bottom of the screen and the last goals go unseen. */
   #challenges {
     top: 92px; right: 10px; z-index: 5;
-    padding: 10px; width: 218px;
-    display: flex; flex-direction: column; gap: 8px;
+    padding: 8px; width: 248px;
+    display: flex; flex-direction: column; gap: 4px;
   }
   #challenges h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #8a7a5e; }
-  .challenge { border: 1px solid #e3d5b3; border-radius: 8px; padding: 7px 9px; background: #fffdf6; }
-  .challenge b { display: block; font-size: 14px; }
-  .challenge span { display: block; font-size: 12px; color: #6b5d45; margin: 2px 0; }
-  .challenge i { font-style: normal; font-size: 12px; color: #b08a1e; }
+  .challenge { border: 1px solid #e3d5b3; border-radius: 8px; padding: 4px 8px; background: #fffdf6; }
+  .challenge b { display: block; font-size: 13px; }
+  .challenge span { display: block; font-size: 11px; line-height: 1.3; color: #6b5d45; margin-top: 1px; }
   .challenge.done { background: #e7f6df; border-color: #8fbf7a; }
   .challenge.done b::after { content: " ✓"; color: #4d8a3d; }
 
@@ -83,9 +85,10 @@
 <canvas id="game"></canvas>
 
 <div id="topbar" class="panel">
-  <h1>TUMBLE YARD<small>a physics sandbox — build it, break it, build it better</small></h1>
+  <h1>TUMBLE YARD<small>10 tools · wind gusts · moon gravity · wind-up cart · 12 challenges</small></h1>
   <div class="stats">
-    <span id="stars"><b>★ 0/3</b></span>
+    <span id="stars"><b>★ 0/12</b></span>
+    <span id="gale">💨 Gale 0/5</span>
     <span id="partsCount">0 parts</span>
     <span id="bestHeight">Tallest: —</span>
   </div>
