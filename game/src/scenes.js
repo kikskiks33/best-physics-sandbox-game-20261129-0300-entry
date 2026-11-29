@@ -48,11 +48,11 @@ export const scenes = {
     game.placeRope(640, 300, 640, 430);
     game.placeBall(640, 460);
     // The cart, parked just left of the gap, ready for the bridge challenge.
-    game.placeCart(760, TUNE.groundY - 22);
+    game.placeCart(760, TUNE.groundY - TUNE.wheel.radius);
     // Targets on their perch, and a couple of spare balls nearby.
     perchTargets(game);
     game.placeBall(980, TUNE.groundY - 16);
-    game.placeWheel(1030, TUNE.groundY - 22);
+    game.placeWheel(1030, TUNE.groundY - TUNE.wheel.radius);
     // A fan aimed across the yard.
     game.placeFan(120, TUNE.groundY - 10, 1, -0.25);
     // A spring seesaw: a crate, one long plank, one spring underneath.
@@ -63,17 +63,21 @@ export const scenes = {
   },
 
   // Cover shot: the yard at its busiest — tower, rolling cart, a ball in
-  // the air off the fan, rope swinging, star overhead.
+  // the air off the fan, rope swinging, star overhead. Plus a plank
+  // working hard on the right: two crates holding it up, two more piled
+  // on its middle, a ball on top for good measure. Under all that weight
+  // its sticks stretch, and the stress tint turns it yellow, then red —
+  // the beam tells you it is about to break before it does.
   cover(game) {
     crateTower(game, 250, TUNE.groundY, 4);
     game.placeBall(250, TUNE.groundY - 4 * TUNE.crate.size - 30);
     game.placeCrate(420, TUNE.groundY - 22);
     game.placePlank(380, TUNE.groundY - 66, 500, TUNE.groundY - 80);
     game.placeBall(440, TUNE.groundY - 130);
-    game.placeWheel(540, TUNE.groundY - 22);
+    game.placeWheel(540, TUNE.groundY - TUNE.wheel.radius);
     game.placeRope(700, 280, 700, 420);
     game.placeBall(700, 450);
-    game.placeCart(770, TUNE.groundY - 22);
+    game.placeCart(770, TUNE.groundY - TUNE.wheel.radius);
     perchTargets(game);
     game.placeFan(120, TUNE.groundY - 10, 1, -0.35);
     // A ball caught mid-flight in the fan's wind, for the "in motion" read.
@@ -81,6 +85,13 @@ export const scenes = {
     flyer.points[0].ox -= 9; // give it a running start to the right
     game.placeSpring(600, TUNE.groundY - 90, 600, TUNE.groundY - 10);
     game.placePlank(560, TUNE.groundY - 95, 640, TUNE.groundY - 95);
+    // The overloaded plank: posts, a span, and more weight than it wants.
+    game.placeCrate(860, TUNE.groundY - 22);
+    game.placeCrate(1020, TUNE.groundY - 22);
+    game.placePlank(840, TUNE.groundY - 66, 1040, TUNE.groundY - 66);
+    game.placeCrate(940, TUNE.groundY - 88);
+    game.placeCrate(940, TUNE.groundY - 132);
+    game.placeBall(940, TUNE.groundY - 176);
   },
 
   // Collapse shot: a tall, slightly leaning tower with a bomb at its foot
@@ -99,32 +110,37 @@ export const scenes = {
     game.placeCrate(830, TUNE.groundY - 150);
     const bomb = game.placeBomb(520, TUNE.groundY - 14);
     bomb.fuseLeft = 0.45; // about to blow when the screenshot is taken
-    game.placeWheel(980, TUNE.groundY - 22);
+    game.placeWheel(980, TUNE.groundY - TUNE.wheel.radius);
     perchTargets(game);
   },
 
-  // Build shot: a bridge half-way across the gap, a plank ghost where the
-  // next one goes, the cart waiting at the edge. The driver draws the ghost.
+  // Build shot: a pier in the pit and a bridge about to be laid across
+  // it, the cart waiting at the edge. The driver draws the ghost.
   build(game) {
-    // Two planks already laid across the gap from the left edge. They sit
-    // low, their top just above the ground: a cart's wheel climbs a low
-    // step, but a plank end at hub height jams the wheel's hub and the
-    // cart wedges instead of rolling on.
-    game.placePlank(780, TUNE.groundY - 2, 890, TUNE.groundY - 2);
-    game.placePlank(860, TUNE.groundY - 2, 940, TUNE.groundY - 10);
-    // A rope safety line underneath, sagging the way ropes do.
-    game.placeRope(830, TUNE.groundY - 6, 960, TUNE.groundY - 6);
-    game.placeCart(740, TUNE.groundY - 22);
+    // The pier first: two crates stacked on the pit floor, mid-gap. A
+    // long plank over the gap sags a hand's width under its own weight,
+    // and under the cart it folds into a valley the cart cannot climb
+    // out of — the pier turns one 200px span into two 100px ones, and
+    // the plank stays flat. The bridge still needs its plank: that is
+    // what the ghost is for.
+    game.placeCrate(940, 800 - 22);
+    game.placeCrate(940, 800 - 66);
+    // The cart, parked just left of the gap, ready for the bridge challenge.
+    game.placeCart(740, TUNE.groundY - TUNE.wheel.radius);
     crateTower(game, 300, TUNE.groundY, 3);
     game.placeBall(300, TUNE.groundY - 3 * TUNE.crate.size - 30);
-    game.placeWheel(480, TUNE.groundY - 22);
+    game.placeWheel(480, TUNE.groundY - TUNE.wheel.radius);
     perchTargets(game);
-    // Where the next plank belongs: the driver draws this as a ghost.
-    game.ghostPlank = { x1: 920, y1: TUNE.groundY - 4, x2: 1030, y2: TUNE.groundY - 2 };
+    // Where the next plank belongs: one long one, 800 to 1080, resting
+    // on the pier and reaching onto the far ground. The driver draws this
+    // as a ghost.
+    game.ghostPlank = { x1: 800, y1: TUNE.groundY - 4, x2: 1080, y2: TUNE.groundY - 2 };
   },
 
   // Result shot: the cart made it across, a tower touches the star, and
-  // confetti is still in the air. The driver fires the win first.
+  // confetti is still in the air. The wins are real ones — win() fires
+  // the banner, the score popup and the confetti — so the picture shows
+  // a result with a number on it: "Contract 2 complete! +150".
   result(game) {
     // Ten crates straight up — a plain stack, no clever leaning, because
     // a tower that falls over before the photo is taken is just rubble.
@@ -133,10 +149,11 @@ export const scenes = {
     crateTower(game, 600, TUNE.groundY, 10);
     game.placeBall(600, TUNE.groundY - 10 * TUNE.crate.size - 30);
     // The cart, safe on the far side of the gap.
-    game.placeCart(1100, TUNE.groundY - 22);
-    game.placeWheel(1180, TUNE.groundY - 22);
+    game.placeCart(1100, TUNE.groundY - TUNE.wheel.radius);
+    game.placeWheel(1180, TUNE.groundY - TUNE.wheel.radius);
     game.placeBall(1150, TUNE.groundY - 60);
     perchTargets(game);
-    game.celebrate('star');
+    game.challenges.win('star');
+    game.challenges.win('bridge');
   },
 };

@@ -7,7 +7,25 @@
 // parts themselves, then particles, then the ghost preview of the part the
 // player is about to place.
 
-import { TUNE, PALETTE } from './config.js';
+import { TUNE, PALETTE, FEATS } from './config.js';
+
+// How hard a part is working, from its sticks' stretch: 0 idle, 1 about
+// to snap. A part's worst stick sets its colour.
+function partStrain(part) {
+  let worst = 0;
+  for (const s of part.sticks) {
+    if (!s.dead && s.strain > worst) worst = s.strain;
+  }
+  return worst;
+}
+
+// Yellow when a beam is working hard, red when it is about to give.
+// Returns null when the part is relaxed and keeps its normal colours.
+function stressTint(strain) {
+  if (strain >= TUNE.stressRed) return 'rgba(224, 57, 30, 0.5)';
+  if (strain >= TUNE.stressYellow) return 'rgba(255, 196, 0, 0.45)';
+  return null;
+}
 
 export class Renderer {
   constructor(canvas) {
@@ -161,6 +179,24 @@ export class Renderer {
     }
     c.globalAlpha = 1;
 
+    // --- wind gust: streaks racing sideways while the air moves ---
+    // Only while a gust is actually blowing; a still yard has no streaks.
+    if (Math.abs(game.world.wind) > 60) {
+      const w = game.world.wind;
+      const dir = Math.sign(w);
+      c.strokeStyle = `rgba(255,255,255,${Math.min(0.5, Math.abs(w) / 1800)})`;
+      c.lineWidth = 2;
+      for (let i = 0; i < 14; i++) {
+        const y = 40 + ((i * 97 + 53) % 720);
+        const x = ((i * 173 + t * w * 0.12) % 1400 + 1400) % 1400 - 60;
+        const len = 40 + (i % 4) * 14;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + dir * len, y + (i % 3) * 2);
+        c.stroke();
+      }
+    }
+
     // --- fan wind: faint streaks so the push is visible ---
     for (const fan of game.fans) {
       if (!fan.on) continue;
@@ -180,13 +216,81 @@ export class Renderer {
     // --- ghost preview of the part being placed ---
     if (game.ghost) this.drawGhost(c, game.ghost);
 
+    // --- floating score popups: "+150 — Contract 2 done!" rising and fading ---
+    for (const p of game.popups) {
+      const age = t - p.born;
+      const rise = age * 34;
+      c.globalAlpha = Math.max(0, 1 - age / 2.2);
+      c.font = 'bold 20px sans-serif';
+      c.textAlign = 'center';
+      c.lineWidth = 4;
+      c.strokeStyle = 'rgba(46,42,38,0.85)';
+      c.strokeText(p.text, p.x, p.y - rise);
+      c.fillStyle = '#ffd23e';
+      c.fillText(p.text, p.x, p.y - rise);
+    }
+    c.globalAlpha = 1;
+
+    // --- feat toast: one line at the bottom, for a few seconds ---
+    if (game.toast && t < game.toast.until) {
+      c.globalAlpha = Math.min(1, (game.toast.until - t) / 0.5);
+      c.font = 'bold 17px sans-serif';
+      c.textAlign = 'center';
+      const tw = c.measureText(game.toast.text).width + 36;
+      c.fillStyle = 'rgba(46,42,38,0.85)';
+      c.beginPath();
+      c.roundRect((W - tw) / 2, H - 104, tw, 36, 10);
+      c.fill();
+      c.fillStyle = '#ffd23e';
+      c.fillText(game.toast.text, W / 2, H - 80);
+      c.globalAlpha = 1;
+    }
+
+    // --- slow-mo tag, so a screenshot can show the yard at quarter speed ---
+    if (game.slowmo) {
+      c.font = 'bold 16px sans-serif';
+      c.textAlign = 'center';
+      c.fillStyle = 'rgba(46,42,38,0.8)';
+      c.fillText('🐢 SLOW-MO ×0.25', W / 2, 78);
+    }
+
+    // --- pause menu: the yard frozen, with the feat list to chase ---
+    // Only when the player paused with the button or Space: the
+    // screenshot driver freezes with g.paused directly, and its pictures
+    // must show the yard, not this menu.
+    if (game.showPauseMenu) {
+      c.fillStyle = 'rgba(46,42,38,0.55)';
+      c.fillRect(0, 0, W, H);
+      const pw = 420;
+      const ph = 58 + FEATS.length * 30;
+      const px = (W - pw) / 2;
+      const py = (H - ph) / 2;
+      c.fillStyle = 'rgba(255,251,240,0.97)';
+      c.beginPath();
+      c.roundRect(px, py, pw, ph, 14);
+      c.fill();
+      c.fillStyle = '#2e2a26';
+      c.font = 'bold 22px sans-serif';
+      c.textAlign = 'center';
+      c.fillText('Paused — feats to chase', W / 2, py + 36);
+      c.font = '15px sans-serif';
+      c.textAlign = 'left';
+      FEATS.forEach((f, i) => {
+        const done = game.feats.has(f.id);
+        c.fillStyle = done ? '#4d8a3d' : '#8a7a5e';
+        c.fillText(`${done ? '✓' : '○'}  ${f.label}`, px + 26, py + 66 + i * 30);
+      });
+    }
+
     // --- the win banner ---
     const banner = game.challenges.banner;
     if (banner && t < banner.until) {
       const fade = Math.min(1, (banner.until - t) / 0.6);
       c.globalAlpha = fade;
       c.fillStyle = 'rgba(46,42,38,0.82)';
-      const bw = 460;
+      // Wide enough for the longest contract title at 30px bold:
+      // "Contract 2 complete! +150" runs about 470px.
+      const bw = 520;
       const bh = 92;
       const bx = (W - bw) / 2;
       const by = 110;
@@ -255,16 +359,29 @@ export class Renderer {
         const top = part.points.slice(0, Math.ceil(part.points.length / 2));
         const bot = part.points.slice(Math.ceil(part.points.length / 2));
         if (top.length < 2 || bot.length < 2) break;
-        c.beginPath();
-        c.moveTo(top[0].x, top[0].y);
-        for (const p of top) c.lineTo(p.x, p.y);
-        for (let i = bot.length - 1; i >= 0; i--) c.lineTo(bot[i].x, bot[i].y);
-        c.closePath();
+        // Trace the quad once, fill it twice: wood first, then the stress
+        // tint over the top — yellow when the beam is working hard, red
+        // when it is about to give. The tint is the warning, not paint:
+        // an unloaded plank keeps its plain wood.
+        const tracePlank = () => {
+          c.beginPath();
+          c.moveTo(top[0].x, top[0].y);
+          for (const p of top) c.lineTo(p.x, p.y);
+          for (let i = bot.length - 1; i >= 0; i--) c.lineTo(bot[i].x, bot[i].y);
+          c.closePath();
+        };
+        tracePlank();
         c.fillStyle = PALETTE.wood;
         c.fill();
         c.strokeStyle = PALETTE.woodDark;
         c.lineWidth = 2;
         c.stroke();
+        const tint = stressTint(partStrain(part));
+        if (tint) {
+          tracePlank();
+          c.fillStyle = tint;
+          c.fill();
+        }
         // Wood grain: a line down the middle, following the plank.
         c.strokeStyle = 'rgba(138, 95, 46, 0.6)';
         c.lineWidth = 1.5;
@@ -356,8 +473,12 @@ export class Renderer {
         break;
       }
       case 'rope': {
-        c.strokeStyle = PALETTE.rope;
-        c.lineWidth = 3;
+        // A rope under load goes yellow, then red, the same as a plank:
+        // a rope about to snap should say so before it does.
+        const strain = partStrain(part);
+        c.strokeStyle = strain >= TUNE.stressRed ? '#d9381e'
+          : strain >= TUNE.stressYellow ? '#e0a800' : PALETTE.rope;
+        c.lineWidth = strain >= TUNE.stressRed ? 4 : 3;
         c.lineCap = 'round';
         c.beginPath();
         c.moveTo(part.points[0].x, part.points[0].y);

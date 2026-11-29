@@ -28,6 +28,10 @@ export class Input {
       this.game.ghost = null;
     });
     window.addEventListener('keydown', (e) => this.key(e));
+    // Slow-mo is a hold: S down slows the yard, S up lets it go again.
+    window.addEventListener('keyup', (e) => {
+      if (e.key.toLowerCase() === 's') this.game.setSlowmo(false);
+    });
   }
 
   pos(e) {
@@ -142,5 +146,6 @@ export class Input {
     else if (k === 'g') game.toggleGravity();
     else if (k === 'w') game.gust();
     else if (k === 'm') game.toggleMute();
+    else if (k === 's') game.setSlowmo(true);
   }
 }

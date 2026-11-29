@@ -49,6 +49,10 @@ export function makeStick(a, b, opts = {}) {
     kind: opts.kind ?? 'beam',
     part: opts.part ?? 0,
     dead: false,
+    // How stretched this stick is right now, as a ratio past its rest
+    // length. The world refreshes it every step, before the solver pulls
+    // everything tight again, and the renderer tints by it.
+    strain: 0,
   };
 }
 
@@ -124,6 +128,19 @@ export class World {
       p.y += dy;
     }
 
+    // How stretched is each stick right now, before the solver pulls it
+    // tight again? That stretch is the load the beam is carrying this
+    // step: a plank holding a cart stretches a little every step, an idle
+    // one does not stretch at all. The renderer reads s.strain to tint a
+    // beam yellow, then red, before it snaps — the yard warns you first.
+    for (const s of this.sticks) {
+      if (s.dead) { s.strain = 0; continue; }
+      const sdx = s.b.x - s.a.x;
+      const sdy = s.b.y - s.a.y;
+      const slen = Math.hypot(sdx, sdy) || 0.0001;
+      s.strain = Math.abs(slen - s.rest) / s.rest;
+    }
+
     // Sticks and collisions take turns, five rounds each: a contact that is
     // only enforced once per step is far weaker than a stick enforced five
     // times, and a stack of crates would sink straight through itself.
@@ -163,8 +180,13 @@ export class World {
     // holding up, moving slowly, has most of its speed taken away here —
     // it sleeps. A rolling ball or a swinging rope is moving too fast for
     // this to touch, and a point nothing holds up is not supported at all.
+    // Points the cart motor is driving skip this: the motor feeds them
+    // speed a fraction at a time, and the sleep would swallow it before
+    // the cart ever got rolling — the cart used to crawl at a few pixels
+    // a second with the motor on full. Parked, the cart sleeps like
+    // everything else (see toggleCart in main.js).
     for (const p of this.points) {
-      if (!p.supported || p.pinned) continue;
+      if (!p.supported || p.pinned || p.motor) continue;
       const vx = p.x - p.ox;
       const vy = p.y - p.oy;
       const sp = Math.hypot(vx, vy);
@@ -188,6 +210,28 @@ export class World {
     }
 
     this.collide();
+
+    // Ropes get a second look after the final collision, on the strain
+    // they end the step with. The solver re-tightens a rope every step,
+    // so the check above never sees a rope's load at all: a rope holding
+    // a ball measures stretched before the solver and ~0 after, and no
+    // load however heavy ever broke one — the rope-break feature was
+    // dead. The final collision is what presses the load into the rope,
+    // so a rope whose links are still stretched past their limit after
+    // it has had its say gives way. Only ropes: a plank's strain after
+    // the final collision runs past its limit under the cart, and a
+    // bridge that snapped under its own cart would be no bridge at all.
+    for (const s of this.sticks) {
+      if (s.dead || s.kind !== 'rope' || s.breakAt === Infinity) continue;
+      const dx = s.b.x - s.a.x;
+      const dy = s.b.y - s.a.y;
+      const len = Math.hypot(dx, dy) || 0.0001;
+      const strain = Math.abs(len - s.rest) / s.rest;
+      if (strain > s.breakAt) {
+        s.dead = true;
+        if (this.onBreak) this.onBreak(s);
+      }
+    }
   }
 
   solveStick(s) {

@@ -1,1 +1,29 @@
-{"shots":[{"file":"1-cover.jpg","note":"Cover: the busy yard — tower, cart, ball mid-flight off the fan, rope swinging, toolbar and challenges visible.","scene":"cover","steps":150},{"file":"2-collapse.jpg","note":"A seven-crate tower mid-collapse after the bomb at its foot goes off, debris and dust in the air.","scene":"collapse","steps":32},{"file":"3-build.jpg","note":"Bridge half-built across the gap, ghost plank showing where the next one goes, cart waiting at the edge.","scene":"build","steps":40},{"file":"4-result.jpg","note":"The result: a tower touching the star, the cart safe across the gap, confetti in the air, win banner up.","scene":"result","steps":45}]}
+{
+  "shots": [
+    {
+      "file": "1-cover.jpg",
+      "note": "Cover: the busy yard — tower, cart, ball mid-flight off the fan, rope swinging, toolbar and contracts panel visible, plus an overloaded plank on the right tinted red under its load.",
+      "scene": "cover",
+      "steps": 150
+    },
+    {
+      "file": "2-collapse.jpg",
+      "note": "Slow-mo tower collapse: a seven-crate tower mid-topple after the bomb at its foot goes off, SLOW-MO tag up, breaking parts tinted, debris in the air.",
+      "scene": "collapse",
+      "slowmo": true,
+      "steps": 32
+    },
+    {
+      "file": "3-build.jpg",
+      "note": "Bridge about to be built: a two-crate pier stands in the gap, the ghost plank shows the long span going over it onto the far ground, the cart waits at the edge, Contract 2 in the panel and the star overhead.",
+      "scene": "build",
+      "steps": 40
+    },
+    {
+      "file": "4-result.jpg",
+      "note": "The result: a tower touching the star, the cart safe across the gap, confetti in the air, win banner reading 'Contract 2 complete! +150'.",
+      "scene": "result",
+      "steps": 45
+    }
+  ]
+}

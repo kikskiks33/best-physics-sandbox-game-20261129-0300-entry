@@ -37,9 +37,17 @@ export const TUNE = {
     // through. 40px used to let a whole cart drop through a bridge.
     spacing: 16 },
   ball: { radius: 16, bounce: 0.55 },
-  wheel: { radius: 22, bounce: 0.3 },
+  // Wheels are 28px, not 22: a cart wheel has to climb the 20px step
+  // onto a plank lying on the ground, and a 22px wheel meets that step
+  // nearly head-on — the rear wheel ground against it forever under
+  // moon gravity and never got up. At 28 the step is a climb, not a wall.
+  wheel: { radius: 28, bounce: 0.3 },
   crate: { size: 44, breakStrain: 0.3 },
-  rope: { link: 18, maxLinks: 14, breakStrain: 0.35 },
+  // A rope's links sit 18px apart, so a crate cannot slip between them
+  // — at the old cap of 14 links a 400px rope stretched to nearly 29px
+  // a link, and dropped crates fell straight through the line instead of
+  // loading it. 24 links covers the whole yard at 18px a link.
+  rope: { link: 18, maxLinks: 24, breakStrain: 0.35 },
   spring: { minLen: 40, maxLen: 220, softness: 0.12 },
   bomb: { fuse: 1.4, blastRadius: 230, blastPush: 1150 },
   fan: { reach: 300, push: 900, cone: 0.6 },
@@ -53,10 +61,12 @@ export const TUNE = {
 
   // The cart: wind-up, it putters right on its own. accel is px/s^2 of
   // motor push, applied verlet-style by shoving every cart point's
-  // previous position backwards; topSpeed caps it. 1200 climbs out of a
-  // sagging bridge's dip; 900 crawled there, and 1500 rammed the bridge
-  // end hard enough to wedge the cart against it.
-  cart: { accel: 1200, topSpeed: 130 },
+  // previous position backwards; topSpeed caps it. 2000, not 1200: at
+  // 1200 the rear wheel ground against the step onto a plank for a
+  // hundred steps and under moon gravity never got up at all. 2000 pops
+  // it up in both gravities, and 180 top speed gets it across the gap
+  // before the bridge has time to complain.
+  cart: { accel: 2000, topSpeed: 180 },
 
   // challenges
   star: { x: 640, y: 235, r: 30 },
@@ -65,6 +75,19 @@ export const TUNE = {
   // juice
   maxParticles: 420,
   confettiBurst: 90,
+
+  // Stress tint: a stick stretched past yellow is working hard, past red
+  // it is about to give. The numbers are stretch ratios, so 0.25 means
+  // the beam is 25% longer than it was built. Yellow sits at 0.25, not
+  // 0.15, because a plank just sitting there already measures about
+  // 0.19 from the solver's own leftover stretch — at 0.15 every idle
+  // plank in the yard glowed yellow for doing nothing at all.
+  stressYellow: 0.25,
+  stressRed: 0.35,
+  // Slow-mo: hold S (or the turtle button) and the yard runs at a quarter
+  // speed. Same fixed steps, just fewer of them per frame, so a slow-mo
+  // collapse ends in exactly the same place as a full-speed one.
+  slowmoScale: 0.25,
 };
 
 // Colours for the yard. A warm afternoon: wood and steel, nothing neon.
@@ -111,24 +134,41 @@ export const TOOLS = [
   { id: 'erase', key: '0', label: 'Erase', hint: 'Click a part to remove it. No refunds.' },
 ];
 
-// The three things to aim for. Each one has its own win check.
+// The three contracts to sign up for. Each one has its own win check and
+// its own points — the bridge pays best, because it takes the most building.
 export const CHALLENGES = [
   {
     id: 'star',
-    title: 'Reach the star',
+    title: 'Star Delivery',
     text: 'Build something tall enough to touch the star.',
     reward: 'Tall builder',
+    score: 100,
   },
   {
     id: 'bridge',
-    title: 'Bridge the gap',
+    title: 'Bridge Run',
     text: 'Get the little cart across the hole in the ground.',
     reward: 'Bridge crew',
+    score: 150,
   },
   {
     id: 'knock',
-    title: 'Knock them down',
+    title: 'Knock-Down',
     text: 'Topple all three orange targets off their perch.',
     reward: 'Demolition',
+    score: 120,
   },
+];
+
+// Feats: little side-goals for poking at the yard. They toast once when
+// earned and show up in the pause menu, so a player can chase them all.
+export const FEATS = [
+  { id: 'first-plank', label: 'First plank — lay your first plank' },
+  { id: 'high-rise', label: 'High-rise — build 300px tall' },
+  { id: 'moonwalk', label: 'Moonwalk — switch to moon gravity' },
+  { id: 'gusty', label: 'Gusty — call a wind gust' },
+  { id: 'rope-rigger', label: 'Rope rigger — string a rope' },
+  { id: 'cart-driver', label: 'Cart driver — send the cart rolling' },
+  { id: 'big-bang', label: 'Big bang — set off a bomb' },
+  { id: 'hat-trick', label: 'Hat-trick — finish all 3 contracts' },
 ];

@@ -51,9 +51,12 @@ export const sfx = {
   thud(strength) {
     blip(120, 55, 0.12, 'sine', Math.min(0.2, 0.04 + strength * 0.012));
   },
-  // A stick giving way.
+  // A stick giving way: a sharp crack first, then the wood's low thud
+  // under it. Two blips, because a single square blip sounds like a
+  // synth and a crack sounds like something broke.
   snap() {
-    blip(900, 180, 0.09, 'square', 0.07);
+    blip(1500, 320, 0.06, 'square', 0.1);
+    blip(320, 90, 0.14, 'sawtooth', 0.09);
   },
   // A spring letting go.
   boing() {

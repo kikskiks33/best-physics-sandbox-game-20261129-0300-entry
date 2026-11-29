@@ -50,14 +50,21 @@ export function makePlank(world, x1, y1, x2, y2) {
   const points = [...top, ...bottom];
   const sticks = [];
   const wood = { breakAt: TUNE.plank.breakStrain, kind: 'wood' };
+  // The rungs are the beam's internal bracing: they hold its shape, they
+  // do not carry the load, so they do not snap. A cart's wheel grinding
+  // over a plank end used to pop them — a 10px rung breaks on a 5px
+  // shove — and the beam came apart under a perfectly ordinary crossing.
+  // The beam still breaks when it is really overloaded, through its edge
+  // and diagonal sticks.
+  const rung = { breakAt: Infinity, kind: 'wood' };
   for (let i = 0; i < segs; i++) {
     sticks.push(makeStick(top[i], top[i + 1], wood));
     sticks.push(makeStick(bottom[i], bottom[i + 1], wood));
-    sticks.push(makeStick(top[i], bottom[i], wood));
+    sticks.push(makeStick(top[i], bottom[i], rung));
     sticks.push(makeStick(top[i], bottom[i + 1], wood));
     sticks.push(makeStick(top[i + 1], bottom[i], wood));
   }
-  sticks.push(makeStick(top[segs], bottom[segs], wood));
+  sticks.push(makeStick(top[segs], bottom[segs], rung));
   return registerPart(world, points, sticks, 'plank', { angle: ang, len: clamped });
 }
 
@@ -179,12 +186,22 @@ export function makeCart(world, x, y) {
   const parts = [];
   // The chassis rides high enough that the wheels' top rim points clear
   // it: a wheel that rubs its own cart would judder instead of rolling.
-  const chassis = makePlank(world, x - 34, y - 34, x + 34, y - 34);
+  // With 28px wheels the chassis sits at y-42, so the rim tops (y-28)
+  // still clear its underside (y-37) by a few pixels.
+  const chassis = makePlank(world, x - 34, y - 42, x + 34, y - 42);
   const wheelL = makeWheel(world, x - 22, y);
   const wheelR = makeWheel(world, x + 22, y);
   // Loose axle sticks so the wheels stay under the cart but can spin.
-  const axleL = makeStick(chassis.points[0], wheelL.points[0], { stiff: 0.6, kind: 'axle' });
-  const axleR = makeStick(chassis.points[1], wheelR.points[0], { stiff: 0.6, kind: 'axle' });
+  // Each axle runs from the chassis end above its wheel straight down
+  // to the hub. The right one used to hang off the second point of the
+  // top row — a long diagonal from the left end — so the front wheel
+  // could tuck itself under the chassis instead of rolling, and on a
+  // bridge it dropped into the gap while the rear wheel stayed up top.
+  // The top row is the first half of the chassis points, so its last
+  // point is the right end.
+  const topCount = chassis.points.length / 2;
+  const axleL = makeStick(chassis.points[0], wheelL.points[0], { stiff: 0.15, kind: 'axle' });
+  const axleR = makeStick(chassis.points[topCount - 1], wheelR.points[0], { stiff: 0.15, kind: 'axle' });
   axleL.part = chassis.id;
   axleR.part = chassis.id;
   world.addStick(axleL);
