@@ -372,22 +372,29 @@ export class Renderer {
     c.globalAlpha = 1;
   }
 
+  // A cloud is four overlapping puffs; the sizes and offsets are data
+  // so the shape reads as one thing instead of four arc calls.
   cloud(c, x, y, s) {
+    const puffs = [
+      [0, 0, 0.55],
+      [0.5, -0.12, 0.45],
+      [-0.5, -0.08, 0.42],
+      [0.15, 0.18, 0.5],
+    ];
     c.beginPath();
-    c.arc(x, y, s * 0.55, 0, Math.PI * 2);
-    c.arc(x + s * 0.5, y - s * 0.12, s * 0.45, 0, Math.PI * 2);
-    c.arc(x - s * 0.5, y - s * 0.08, s * 0.42, 0, Math.PI * 2);
-    c.arc(x + s * 0.15, y + s * 0.18, s * 0.5, 0, Math.PI * 2);
+    for (const [dx, dy, r] of puffs) c.arc(x + s * dx, y + s * dy, s * r, 0, Math.PI * 2);
     c.fill();
   }
 
+  // A little warning chevron at a gap edge: a yellow triangle with a
+  // dark exclamation mark, so the hole reads as a hole.
   gapSign(c, x, y) {
+    this.tracePoly(c, [
+      { x, y: y - 12 },
+      { x: x + 11, y: y + 8 },
+      { x: x - 11, y: y + 8 },
+    ]);
     c.fillStyle = '#e8b23a';
-    c.beginPath();
-    c.moveTo(x, y - 12);
-    c.lineTo(x + 11, y + 8);
-    c.lineTo(x - 11, y + 8);
-    c.closePath();
     c.fill();
     c.fillStyle = '#2e2a26';
     c.font = 'bold 13px sans-serif';
@@ -395,20 +402,19 @@ export class Renderer {
     c.fillText('!', x, y + 5);
   }
 
+  // A five-pointed star: ten vertices alternating between the outer
+  // radius and the inner one, starting at the top.
   drawStar(c, x, y, r, color) {
-    c.fillStyle = color;
-    c.strokeStyle = '#d9a400';
-    c.lineWidth = 2;
-    c.beginPath();
+    const pts = [];
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
       const rr = i % 2 === 0 ? r : r * 0.45;
-      const px = x + Math.cos(a) * rr;
-      const py = y + Math.sin(a) * rr;
-      if (i === 0) c.moveTo(px, py);
-      else c.lineTo(px, py);
+      pts.push({ x: x + Math.cos(a) * rr, y: y + Math.sin(a) * rr });
     }
-    c.closePath();
+    c.fillStyle = color;
+    c.strokeStyle = '#d9a400';
+    c.lineWidth = 2;
+    this.tracePoly(c, pts);
     c.fill();
     c.stroke();
   }
